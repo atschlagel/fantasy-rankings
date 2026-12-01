@@ -300,25 +300,4 @@ function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;
 function nb(i,d){if(filter==="ALL"){var j=i+d;return j<0||j>=players.length?-1:j}
   var j=i+d;while(j>=0&&j<players.length&&(players[j].tier||(filter==="FLEX"?!isFlex(players[j].pos):players[j].pos!==filter)))j+=d;return j<0||j>=players.length?-1:j}
 function ib(a,id,l,dis){return'<button class="ic" data-a="'+a+'" data-id="'+id+'" aria-label="'+l+'"'+(dis?" disabled":"")+'>'+({top:"\u2912",up:"\u25b2",tup:"\u25b2",down:"\u25bc",tdown:"\u25bc",tdel:"\u2715"}[a]||"")+'</button>'}
-function ibP(a,si,l,dis){return'<button class="ic" data-a="'+a+'" data-si="'+si+'" aria-label="'+l+'"'+(dis?" disabled":"")+'>'+({pup:"\u25b2",pdown:"\u25bc",pdel:"\u2715"}[a]||"")+'</button>'}
-function hdr(x,extra,id){return'<div class="th"'+(id?' data-id="'+id+'"':"")+'><span>Tier '+x+'</span><i class="ln"></i>'+(extra||"")+'</div>'}
-/* ---- positional tiers: stored per player, so moving one player never demotes another ---- */
-function keyOf(p){return p.pos+"|"+p.name}
-function ptOf(f,pos){var o=PT[f]||(PT[f]={}),x=o[pos];
-  if(!x||typeof x!=="object")x=o[pos]={};
-  if(!x.t||typeof x.t!=="object")x.t={};
-  if(typeof x.e!=="number"||!isFinite(x.e))x.e=0;
-  return x}
-function derivePT(f,pos){
-  var t={},cur=1,flag=false;
-  (S[f]||[]).forEach(function(p){
-    if(p.tier){flag=true;return}
-    if(pos==="FLEX"?!isFlex(p.pos):p.pos!==pos)return;
-    if(flag){cur++;flag=false}
-    t[keyOf(p)]=cur;
-  });
-  return {t:t,e:0}}
-function migPT(o){
-  var out={redraft:{},dynasty:{}};
-  ["redraft","dynasty"].forEach(function(f){
-    var src=(o&&o[f])||{
+function ibP(a,si,l,dis){return'<button class="ic" data
