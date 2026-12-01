@@ -1,0 +1,85 @@
+function json(body, status) {
+  return new Response(JSON.stringify(body), {
+    status: status || 200,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store"
+    }
+  });
+}
+
+export async function onRequest(context) {
+  const { request, env } = context;
+  const kv = env.RANKINGS_KV;
+
+  if (!kv) {
+    return json({ error: "KV binding RANKINGS_KV is missing. Add it in Settings > Functions > KV namespace bindings." }, 500);
+  }
+
+  const url = new URL(request.url);
+
+  if (request.method === "GET") {
+    const requester = (url.searchParams.get("uid") || "").slice(0, 64);
+    const list = await kv.list({ prefix: "ranking:", limit: 1000 });
+    const out = {};
+
+    for (const key of list.keys) {
+      const id = key.name.slice("ranking:".length);
+      const val = await kv.get(key.name, { type: "json" });
+      if (!val) continue;
+
+      if (id === requester) {
+        out[id] = val;
+      } else {
+        out[id] = {
+          v: val.v,
+          name: val.name,
+          redraft: val.redraft,
+          dynasty: val.dynasty,
+          pub: val.pub,
+          uAt: val.uAt
+        };
+      }
+    }
+
+    return json(out);
+  }
+
+  if (request.method === "POST") {
+    let body;
+    try {
+      body = await request.json();
+    } catch (e) {
+      return json({ error: "Invalid JSON" }, 400);
+    }
+
+    const uid = String(body.uid || "").replace(/[^a-zA-Z0-9\-_]/g, "").slice(0, 64);
+    if (uid.length < 3) {
+      return json({ error: "Sync key must be at least 3 characters" }, 400);
+    }
+
+    const d = body.data || {};
+    const record = {
+      v: 4,
+      name: String(d.name || "").slice(0, 40),
+      redraft: Array.isArray(d.redraft) ? d.redraft.slice(0, 400) : [],
+      dynasty: Array.isArray(d.dynasty) ? d.dynasty.slice(0, 400) : [],
+      pt: d.pt && typeof d.pt === "object" ? d.pt : {},
+      pub: {
+        redraft: !!(d.pub && d.pub.redraft),
+        dynasty: !!(d.pub && d.pub.dynasty)
+      },
+      uAt: Date.now()
+    };
+
+    const payload = JSON.stringify(record);
+    if (payload.length > 200000) {
+      return json({ error: "Rankings are too large to save" }, 413);
+    }
+
+    await kv.put("ranking:" + uid, payload);
+    return json({ ok: true });
+  }
+
+  return json({ error: "Method not allowed" }, 405);
+}
