@@ -300,4 +300,551 @@ function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;
 function nb(i,d){if(filter==="ALL"){var j=i+d;return j<0||j>=players.length?-1:j}
   var j=i+d;while(j>=0&&j<players.length&&(players[j].tier||(filter==="FLEX"?!isFlex(players[j].pos):players[j].pos!==filter)))j+=d;return j<0||j>=players.length?-1:j}
 function ib(a,id,l,dis){return'<button class="ic" data-a="'+a+'" data-id="'+id+'" aria-label="'+l+'"'+(dis?" disabled":"")+'>'+({top:"\u2912",up:"\u25b2",tup:"\u25b2",down:"\u25bc",tdown:"\u25bc",tdel:"\u2715"}[a]||"")+'</button>'}
-function ibP(a,si,l,dis){return'<button class="ic" data
+function ibP(a,si,l,dis){return'<button class="ic" data-a="'+a+'" data-si="'+si+'" aria-label="'+l+'"'+(dis?" disabled":"")+'>'+({pup:"\u25b2",pdown:"\u25bc",pdel:"\u2715"}[a]||"")+'</button>'}
+function hdr(x,extra,id){return'<div class="th"'+(id?' data-id="'+id+'"':"")+'><span>Tier '+x+'</span><i class="ln"></i>'+(extra||"")+'</div>'}
+/* ---- positional tiers: stored per player, so moving one player never demotes another ---- */
+function keyOf(p){return p.pos+"|"+p.name}
+function ptOf(f,pos){var o=PT[f]||(PT[f]={}),x=o[pos];
+  if(!x||typeof x!=="object")x=o[pos]={};
+  if(!x.t||typeof x.t!=="object")x.t={};
+  if(typeof x.e!=="number"||!isFinite(x.e))x.e=0;
+  return x}
+function derivePT(f,pos){
+  var t={},cur=1,flag=false;
+  (S[f]||[]).forEach(function(p){
+    if(p.tier){flag=true;return}
+    if(pos==="FLEX"?!isFlex(p.pos):p.pos!==pos)return;
+    if(flag){cur++;flag=false}
+    t[keyOf(p)]=cur;
+  });
+  return {t:t,e:0}}
+function migPT(o){
+  var out={redraft:{},dynasty:{}};
+  ["redraft","dynasty"].forEach(function(f){
+    var src=(o&&o[f])||{};
+    POS.forEach(function(pos){
+      if(pos==="ALL")return;
+      var v=src[pos];if(!v||typeof v!=="object")return;
+      if(v.t&&typeof v.t==="object"){
+        var t={},e=+v.e||0;
+        Object.keys(v.t).forEach(function(k){var x=+v.t[k];if(x>0)t[k]=x});
+        out[f][pos]={t:t,e:e>0?e:0};return}
+      if(Array.isArray(v.b)){
+        var cnt={};v.b.forEach(function(k){if(typeof k==="string")cnt[k]=(cnt[k]||0)+1});
+        var t2={},cur=1;
+        (S[f]||[]).forEach(function(p){if(p.tier||p.pos!==pos)return;var k=keyOf(p);
+          if(cnt[k]){cur+=cnt[k];delete cnt[k]}
+          t2[k]=cur});
+        out[f][pos]={t:t2,e:+v.e||0};
+      }
+    });
+  });
+  return out}
+function ensurePT(f){
+  if(!PT[f])PT[f]={};
+  POS.forEach(function(pos){
+    if(pos==="ALL")return;
+    var v=PT[f][pos];
+    if(!v||typeof v!=="object"||!v.t||!Object.keys(v.t).length)PT[f][pos]=derivePT(f,pos);
+  })}
+function posView(pos){
+  var o=ptOf(fmt,pos),seq=[],cur=1;
+  players.forEach(function(p){
+    if(p.tier)return;
+    if(pos==="FLEX"?!isFlex(p.pos):p.pos!==pos)return;
+    var t=+o.t[keyOf(p)]||0;
+    if(t>cur){var m=t-cur;while(m-->0)seq.push({tier:true});cur=t}
+    seq.push(p);
+  });
+  var e=o.e|0;while(e-->0)seq.push({tier:true});
+  return seq}
+function commitSeq(seq,quiet){
+  var by={},ids=[],slots=[];
+  players.forEach(function(p,i){by[p.id]=p;if(!p.tier&&(filter==="FLEX"?isFlex(p.pos):p.pos===filter))slots.push(i)});
+  seq.forEach(function(e){if(!e.tier)ids.push(e.id)});
+  if(slots.length===ids.length){for(var k=0;k<slots.length;k++){var pl=by[ids[k]];if(pl)players[slots[k]]=pl}}
+  var o=ptOf(fmt,filter),t={},cur=1,last=-1;
+  seq.forEach(function(e,i){if(e.tier){cur++;return}t[keyOf(e)]=cur;last=i});
+  var e2=0;for(var j=last+1;j<seq.length;j++)if(seq[j].tier)e2++;
+  o.t=t;o.e=e2;
+  if(!quiet){save();render()}}
+function normPos(){
+  POS.forEach(function(pos){
+    if(pos==="ALL")return;
+    var o=ptOf(fmt,pos),keys=[];
+    players.forEach(function(p){if(!p.tier&&(pos==="FLEX"?isFlex(p.pos):p.pos===pos))keys.push(keyOf(p))});
+    var t={},d=1,prev=null;
+    keys.forEach(function(k){
+      var s=+o.t[k]||0;
+      if(prev!==null&&s>prev)d++;
+      t[k]=d;prev=s||d;
+    });
+    o.t=t;
+  })}
+function topbar(){
+  var M=[["redraft","Redraft"],["dynasty","Dynasty"],["community","Community"]];
+  document.getElementById("fmt").innerHTML=M.map(function(x){return'<button data-m="'+x[0]+'" aria-pressed="'+(fmt===x[0])+'">'+x[1]+'</button>'}).join("");
+  var PL=POS.filter(function(p){return!((fmt==="dynasty"||(fmt==="community"&&cf==="dynasty"))&&(p==="K"||p==="DEF"))});if(PL.indexOf(filter)<0)filter="ALL";
+  document.getElementById("tabs").innerHTML=PL.map(function(p){return'<button class="tab" data-f="'+p+'" aria-pressed="'+(p===filter)+'">'+p+'</button>'}).join("")+(fmt!=="community"?'<button class="tab et" id="et" aria-pressed="'+edit+'">Edit tiers</button>':"");
+}
+function regions(){var R=[[]];players.forEach(function(p){if(p.tier)R.push([]);else R[R.length-1].push(p)});return R}
+function rebuild(R,B){var o=[];R.forEach(function(r,i){if(i>0)o.push(B[i-1]);r.forEach(function(p){o.push(p)})});players.length=0;o.forEach(function(p){players.push(p)})}
+function visR(){return regions().map(function(r){return r.filter(function(p){return filter==="FLEX"?isFlex(p.pos):p.pos===filter})})}
+function setVis(V){var R=regions(),B=players.filter(function(p){return p.tier});
+  rebuild(R.map(function(r,t){var nv=V[t],slots=[],k;r.forEach(function(p,i){if(filter==="FLEX"?isFlex(p.pos):p.pos===filter)slots.push(i)});
+    var res=r.slice();for(k=0;k<slots.length&&k<nv.length;k++)res[slots[k]]=nv[k];for(;k<slots.length;k++)res[slots[k]]=null;
+    if(nv.length>slots.length){var at=slots.length?slots[slots.length-1]+1:res.length;res.splice.apply(res,[at,0].concat(nv.slice(slots.length)))}
+    return res.filter(function(x){return x})}),B)}
+function posClick(a,siS,id){
+  var seq=posView(filter),si=+siS;
+  if(a==="addtier"){seq.push({tier:true});commitSeq(seq);return}
+  if(a==="split"){var pi=-1;seq.forEach(function(e,ii){if(!e.tier&&e.id===id)pi=ii});
+    if(pi<0)return;seq.splice(pi,0,{tier:true});commitSeq(seq);return}
+  if(a==="pup"||a==="pdown"||a==="pdel"){
+    if(!(si>=0&&si<seq.length&&seq[si].tier))return;
+    if(a==="pdel")seq.splice(si,1);
+    else{var j=a==="pup"?si-1:si+1;if(j<0||j>=seq.length)return;var t1=seq[si];seq[si]=seq[j];seq[j]=t1}
+    commitSeq(seq);return;
+  }
+  var i=-1;seq.forEach(function(e,ii){if(!e.tier&&e.id===id)i=ii});if(i<0)return;
+  if(a==="up"){if(i<=0)return;var x=seq[i];seq[i]=seq[i-1];seq[i-1]=x}
+  else if(a==="down"){if(i>=seq.length-1)return;var y=seq[i];seq[i]=seq[i+1];seq[i+1]=y}
+  else if(a==="top"){var f=0;while(f<seq.length&&seq[f].tier)f++;if(i===f)return;var p=seq.splice(i,1)[0];seq.splice(f,0,p)}
+  else return;
+  commitSeq(seq);
+}
+function addTier(){return'<button class="addt" data-a="addtier">\uff0b Add a new tier</button>'}
+function overallRanks(){var m={},o=0;players.forEach(function(p){if(!p.tier)m[p.id]=++o});return m}
+function filtHTML(){
+  var pos=filter,seq=posView(pos),ov=overallRanks(),ed=edit&&!q;
+  if(!seq.some(function(e){return !e.tier}))return'<div class="empty">No players here yet. Add one below.</div>';
+  var h="",k=0,tier=1,i=0;
+  if(!q){
+    h+=hdr(1,"");
+    if(seq[0].tier)h+='<div class="emp">No '+filter+' players in this tier yet. Drag one here, or use \u25b2 \u25bc.</div>';
+  }
+  while(i<seq.length){
+    var e=seq[i];
+    if(e.tier){
+      tier++;
+      if(!q){
+        h+=hdr(tier,ed?ibP("pup",i,"Move divider up",i===0)+ibP("pdown",i,"Move divider down",i===seq.length-1)+ibP("pdel",i,"Remove divider",false):"");
+        var nx=seq[i+1];
+        if(!nx||nx.tier)h+='<div class="emp">No '+filter+' players in this tier yet. Drag one here, or use \u25b2 \u25bc.</div>';
+      }
+      i++;continue;
+    }
+    if(ed&&i>0&&!seq[i-1].tier)h+='<button class="split" data-a="split" data-id="'+e.id+'">\uff0b Start a new tier here</button>';
+    k++;
+    if(!q||e.name.toLowerCase().indexOf(q)>=0){
+      h+='<div class="row" data-id="'+e.id+'" style="--c:var(--'+e.pos+')"><div class="grip" title="Drag to reorder">\u2630</div><div class="rk">'+k+'</div><div class="nm"><b>'+esc(e.name)+'</b><span>'+e.pos+'</span><i>Overall #'+(ov[e.id]||0)+'</i></div><div class="btns">'
+        +ib("top",e.id,"Move to top",i===0)+ib("up",e.id,"Move up",i===0)+ib("down",e.id,"Move down",i===seq.length-1)+'</div></div>';
+    }
+    i++;
+  }
+  if(ed)h+=addTier();
+  return h||'<div class="empty">No players match your search.</div>';
+}
+function mineHTML(){
+  if(filter!=="ALL")return filtHTML();
+  var all=filter==="ALL",ed=edit&&all,pr={},c={},tm={},ov={},t=1,o=0;
+  players.forEach(function(p){if(p.tier){t++;tm[p.id]=t;return}c[p.pos]=(c[p.pos]||0)+1;pr[p.id]=c[p.pos];tm[p.id]=t;ov[p.id]=++o});
+  var h="",k=0,lt=0;
+  if(all&&players.length&&!q)h+=hdr(1);
+  players.forEach(function(p,i){
+    if(p.tier){if(all&&!q)h+=hdr(tm[p.id],ed?ib("tup",p.id,"Move divider up",nb(i,-1)<0)+ib("tdown",p.id,"Move divider down",nb(i,1)<0)+ib("tdel",p.id,"Remove divider",false):"",p.id);return}
+    if(!all&&p.pos!==filter)return;
+    if(!all&&tm[p.id]!==lt){lt=tm[p.id];h+=hdr(lt)}
+    if(ed&&!q&&i>0&&!players[i-1].tier)h+='<button class="split" data-a="split" data-id="'+p.id+'">\uff0b Start a new tier here</button>';
+    k++;if(q&&p.name.toLowerCase().indexOf(q)<0)return;
+    h+='<div class="row" data-id="'+p.id+'" style="--c:var(--'+p.pos+')"><div class="grip" title="Drag to reorder">☰</div><div class="rk">'+k+'</div><div class="nm"><b>'+esc(p.name)+'</b><span>'+p.pos+(all?pr[p.id]:"")+'</span>'+(all?"":'<i>Overall #'+ov[p.id]+'</i>')+'</div><div class="btns">'
+    +ib("top",p.id,"Move to top",nb(i,-1)<0)+ib("up",p.id,"Move up",nb(i,-1)<0)+ib("down",p.id,"Move down",nb(i,1)<0)+'</div></div>'});
+  if(ed&&!q)h+=addTier();
+  return h||'<div class="empty">'+(q?"No players match your search. You can add them below.":"No players here yet. Add one below.")+'</div>';
+}
+function who(id){var d=docs.filter(function(x){return x.id===id})[0];var n=(d&&d.data&&d.data.name)||id;return n+(id===uid?" (you)":"")}
+function comHTML(){
+  var h='<div class="fmt">'+["redraft","dynasty"].map(function(f){return'<button data-cf="'+f+'" aria-pressed="'+(cf===f)+'">'+f[0].toUpperCase()+f.slice(1)+'</button>'}).join("")+'</div>';
+  if(apiOK===false)return h+'<div class="empty">Cloud sync is unavailable right now, so the Community tab can’t load. Your rankings, the trade calculator and mock drafts still work on this device.</div>';
+  if(!apiOK)return h+'<div class="empty">Loading…</div>';
+  var L=docs.filter(function(d){return pubOf(d,cf)});
+  if(cv!=="avg"&&!L.some(function(d){return d.id===cv}))cv="avg";
+  h+='<div class="cc"><select id="cv" aria-label="Whose rankings"><option value="avg"'+(cv==="avg"?" selected":"")+'>Average of everyone ('+L.length+')</option>'+L.map(function(d){return'<option value="'+esc(d.id)+'"'+(cv===d.id?" selected":"")+'>'+esc(who(d.id))+'</option>'}).join("")+'</select></div>';
+  if(!L.length)return h+'<div class="empty">Nobody has shared a '+cf+' ranking yet. Edit a list on the '+(cf==="redraft"?"Redraft":"Dynasty")+' tab and make sure it says Shared.</div>';
+  var k=0;
+  if(cv==="avg"){
+    var agg={};L.forEach(function(d){var r=0;d.data[cf].forEach(function(s){if(typeof s!=="string"||s==="-"||(cf==="dynasty"&&/^(K|DEF)\|/.test(s)))return;r++;var a=agg[s]||(agg[s]={s:s,sum:0,c:0,lo:r,hi:r});a.sum+=r;a.c++;if(r<a.lo)a.lo=r;if(r>a.hi)a.hi=r})});
+    var rows=Object.keys(agg).map(function(x){return agg[x]}).sort(function(a,b){return a.sum/a.c-b.sum/b.c||b.c-a.c}),c={};
+    rows.forEach(function(a){var q=parse(a.s);a.pos=q[0];a.nm=q[1];c[a.pos]=(c[a.pos]||0)+1;a.pr=c[a.pos]});
+    rows.forEach(function(a){if(filter!=="ALL"&&a.pos!==filter)return;k++;
+      h+='<div class="row" style="--c:var(--'+a.pos+')"><div class="rk">'+k+'</div><div class="nm"><b>'+esc(a.nm)+'</b><span>'+a.pos+(filter==="ALL"?a.pr:"")+'</span><i>avg '+(a.sum/a.c).toFixed(1)+' \u00b7 best '+a.lo+', worst '+a.hi+' \u00b7 '+a.c+' of '+L.length+'</i></div></div>'});
+  }else{
+    var d=L.filter(function(x){return x.id===cv})[0],t=1,c2={},lt=0;
+    if(filter==="ALL")h+=hdr(1);
+    d.data[cf].forEach(function(s){if(typeof s!=="string"||(cf==="dynasty"&&/^(K|DEF)\|/.test(s)))return;
+      if(s==="-"){t++;if(filter==="ALL")h+=hdr(t);return}
+      var q=parse(s);c2[q[0]]=(c2[q[0]]||0)+1;
+      if(filter!=="ALL"&&q[0]!==filter)return;
+      if(filter!=="ALL"&&t!==lt){lt=t;h+=hdr(t)}
+      k++;h+='<div class="row" style="--c:var(--'+q[0]+')"><div class="rk">'+k+'</div><div class="nm"><b>'+esc(q[1])+'</b><span>'+q[0]+(filter==="ALL"?c2[q[0]]:"")+'</span></div></div>'});
+  }
+  return h;
+}
+function pubHTML(){
+  if(apiOK===false)return'<div class="pub"><span>Cloud sync is off — this page can’t reach its server. Rankings still save here; use Sync devices to move them.</span></div>';
+  if(!apiOK)return'';
+  return'<div class="pub"><span>'+(pub[fmt]?'Shared as '+esc(me())+' — your '+fmt+' list shows in the Community tab.':'Private — your '+fmt+' list is not in the Community tab.')+'</span><button class="sec" id="pb">'+(pub[fmt]?'Unshare':'Share')+'</button></div>';
+}
+function render(){
+  var G=function(i){return document.getElementById(i)},rk=sec==="rank",com=rk&&fmt==="community",trd=sec==="trade",mkd=sec==="mock";
+  if(rk&&!com)players=S[fmt];
+  topbar();
+  G("tbar").hidden=!rk;G("srchw").hidden=!rk||com;G("mine").hidden=!rk||com;G("list").hidden=!rk;G("trade").hidden=!trd;G("mock").hidden=!mkd;
+  var ps=G("ps");if(ps&&ps.options){[].forEach.call(ps.options,function(o){var bad=fmt==="dynasty"&&(o.value==="K"||o.value==="DEF");o.hidden=bad;o.disabled=bad});if(fmt==="dynasty"&&(ps.value==="K"||ps.value==="DEF"))ps.value="WR"}
+  G("ttl").textContent=rk?"Rankings":trd?"Trade Calculator":"Mock Drafts";
+  G("sub").textContent=trd?"Compare both sides of a trade using values from your rankings or the community average.":mkd?"Practice a redraft, dynasty startup, or rookie draft against computer teams that draft from your rankings.":com?"See the average ranking, or look at one person’s list.":"Drag ☰ or tap ▲ ▼ to reorder. Press and hold a player’s name to remove them. Use Edit tiers to move or add dividers. Positional tiers are separate from your overall tiers.";
+  [].forEach.call(G("nav").children,function(b){b.setAttribute("aria-pressed",String(b.getAttribute("data-s")===sec))});
+  G("pubbar").innerHTML=(rk&&!com)?pubHTML():"";
+  G("list").className=q?"searching":"";
+  G("list").innerHTML=rk?(com?comHTML():mineHTML()):"";
+  if(trd)tradeRender();if(mkd)mockRender();
+}
+function swap(a,b){var t=players[a];players[a]=players[b];players[b]=t}
+document.getElementById("fmt").onclick=function(e){var b=e.target.closest("button");if(!b)return;
+  var f=b.getAttribute("data-m");if(f===fmt)return;fmt=f;
+  if(fmt==="community"){render();cloudPull().then(render)}else render()};
+document.getElementById("tabs").onclick=function(e){var b=e.target.closest("button");if(!b)return;
+  if(b.id==="et")edit=!edit;else if(b.getAttribute("data-f"))filter=b.getAttribute("data-f");render()};
+document.getElementById("pubbar").onclick=function(e){if(!e.target.closest("#pb")||!apiOK)return;
+  pub[fmt]=!pub[fmt];saveLocal();push();render()};
+var LST=document.getElementById("list");
+LST.addEventListener("change",function(e){if(e.target.id==="cv"){cv=e.target.value;render()}});
+LST.onclick=function(e){
+  if(fmt==="community"){var c=e.target.closest("[data-cf]");if(c){cf=c.getAttribute("data-cf");render()}return}
+  var b=e.target.closest("button");if(!b)return;
+  var a=b.getAttribute("data-a"),id=b.getAttribute("data-id");
+  if(filter!=="ALL"){if(a)posClick(a,b.getAttribute("data-si"),id);return}
+  if(a==="addtier"){players.push({id:nid(),tier:true});save();render();return}
+  var i=idx(id);if(i<0)return;
+  if(a==="up"||a==="tup"){var j=nb(i,-1);if(j>=0)swap(i,j)}
+  else if(a==="down"||a==="tdown"){var j2=nb(i,1);if(j2>=0)swap(i,j2)}
+  else if(a==="top"){var f=0;while(f<i&&(players[f].tier||(filter!=="ALL"&&players[f].pos!==filter)))f++;if(f<i){var p=players.splice(i,1)[0];players.splice(f,0,p)}}
+  else if(a==="tdel")players.splice(i,1);
+  else if(a==="split")players.splice(i,0,{id:nid(),tier:true});
+  normPos();save();render();
+};
+function idx(id){return players.findIndex(function(p){return p.id===id})}
+function add(){var i=document.getElementById("nm"),s=i.value.trim();if(!s){i.focus();return}
+  players.push(mk(s,document.getElementById("ps").value));i.value="";normPos();save();render()}
+document.getElementById("addb").onclick=add;
+document.getElementById("nm").onkeydown=function(e){if(e.key==="Enter")add()};
+var cb=null;
+function ask(msg,yes,fn){document.getElementById("dmsg").textContent=msg;document.getElementById("dyes").textContent=yes;cb=fn;document.getElementById("dlg").hidden=false;document.getElementById("dno").focus()}
+function closeDlg(){document.getElementById("dlg").hidden=true;cb=null}
+document.getElementById("dno").onclick=closeDlg;
+document.getElementById("dyes").onclick=function(){var f=cb;closeDlg();if(f)f()};
+document.getElementById("dlg").onclick=function(e){if(e.target===this)closeDlg()};
+document.getElementById("rst").onclick=function(){ask("Reset your "+fmt+" list to the starter tiers? Your changes will be lost.","Reset",function(){S[fmt]=build(fmt);PT[fmt]={};ensurePT(fmt);save();render()})};
+document.getElementById("rest").onclick=function(){ask("Add back any starter players you removed from your "+fmt+" list?","Add back",function(){var a=restoreMissing();normPos();save();render();if(!a)ask("Nothing to restore. Every starter player is already in your list.","OK",null)})};
+document.getElementById("exp").onclick=function(){
+  var c={},t=1,r=0,L=["My fantasy rankings ("+fmt+")","","Tier 1"];
+  players.forEach(function(p){if(p.tier){t++;L.push("","Tier "+t);return}c[p.pos]=(c[p.pos]||0)+1;L.push(++r+". "+p.name+" ("+p.pos+c[p.pos]+")")});
+  var txt=L.join("\n"),o=document.getElementById("out");o.hidden=false;o.value=txt;o.focus();o.select();
+  try{navigator.clipboard.writeText(txt)}catch(e){}
+};
+var lp=null,sx=0,sy=0;
+function cancelLp(){if(lp){clearTimeout(lp.t);lp.row.classList.remove("hold");lp=null}}
+LST.addEventListener("pointerdown",function(e){if(fmt==="community")return;var nm2=e.target.closest(".nm");if(!nm2)return;var row=nm2.parentNode,id=row.getAttribute("data-id");sx=e.clientX;sy=e.clientY;row.classList.add("hold");
+  lp={row:row,t:setTimeout(function(){row.classList.remove("hold");lp=null;var i=idx(id);if(i<0)return;
+    ask("Remove "+players[i].name+" from your rankings?","Remove",function(){var j=idx(id);if(j>=0){players.splice(j,1);normPos();save();render()}})},650)}});
+LST.addEventListener("pointermove",function(e){if(lp&&(Math.abs(e.clientX-sx)>10||Math.abs(e.clientY-sy)>10))cancelLp()});
+["pointerup","pointercancel","pointerleave"].forEach(function(t){LST.addEventListener(t,cancelLp)});
+LST.addEventListener("contextmenu",function(e){if(e.target.closest(".nm"))e.preventDefault()});
+function restoreMissing(){
+  var have={},added=0;players.forEach(function(p){if(!p.tier)have[p.pos+"|"+p.name]=1});
+  function at(pos,s){return players.findIndex(function(p){return!p.tier&&p.pos===pos&&p.name===s})}
+  var gl=-1;
+  groups(fmt).forEach(function(g){var names=g[2].split("|");
+    names.forEach(function(s,k){
+      if(have[g[1]+"|"+s]){gl=at(g[1],s);return}
+      var pos=-1,m,q;
+      for(m=k-1;m>=0&&pos<0;m--){q=at(g[1],names[m]);if(q>=0)pos=q+1}
+      for(m=k+1;m<names.length&&pos<0;m++){q=at(g[1],names[m]);if(q>=0)pos=q}
+      if(pos<0)pos=gl>=0?gl+1:players.length;
+      players.splice(pos,0,mk(s,g[1]));gl=pos;have[g[1]+"|"+s]=1;added++})});
+  return added}
+var dg=null;
+function place(){var kids=Array.prototype.filter.call(LST.children,function(c){return c!==dg.row&&c!==dg.ph&&(c.classList.contains("row")||c.classList.contains("th"))}),before=null;
+  for(var i=0;i<kids.length;i++){var r=kids[i].getBoundingClientRect();if(dg.y<r.top+r.height/2){before=kids[i];break}}
+  if(before){if(dg.ph.nextSibling!==before)LST.insertBefore(dg.ph,before)}else LST.appendChild(dg.ph)}
+function tick(){if(!dg||!dg.on)return;if(dg.y<150)window.scrollBy(0,-14);else if(dg.y>window.innerHeight-80)window.scrollBy(0,14);place();requestAnimationFrame(tick)}
+function applyDom(){
+  var by={},kids=Array.prototype.filter.call(LST.children,function(c){return c.classList.contains("row")||c.classList.contains("th")});
+  players.forEach(function(p){by[p.id]=p});
+  if(filter==="ALL"){var nw=[];kids.forEach(function(c){var id=c.getAttribute("data-id");if(id&&by[id])nw.push(by[id])});
+    if(nw.length===players.length){players.length=0;nw.forEach(function(p){players.push(p)})}
+    normPos()}
+  else if(!q){
+    var seq=[],ok=true,seenTh=0;
+    kids.forEach(function(c){
+      if(c.classList.contains("th")){seenTh++;if(seenTh===1)return;seq.push({tier:true})}
+      else{var pp=by[c.getAttribute("data-id")];if(pp)seq.push(pp);else ok=false}
+    });
+    var tot=players.filter(function(p){return!p.tier&&(filter==="FLEX"?isFlex(p.pos):p.pos===filter)}).length,cnt=0;
+    seq.forEach(function(e){if(!e.tier)cnt++});
+    if(ok&&cnt===tot)commitSeq(seq,true);
+  }
+  save();render()}
+LST.addEventListener("pointerdown",function(e){if(fmt==="community"||e.button>0)return;
+  var h=e.target.closest(".grip")||(e.pointerType==="mouse"?e.target.closest(".nm"):null);if(!h)return;
+  var row=h.closest(".row");if(!row)return;dg={row:row,y0:e.clientY,y:e.clientY,on:false,pid:e.pointerId}});
+LST.addEventListener("pointermove",function(e){if(!dg)return;dg.y=e.clientY;
+  if(!dg.on){if(Math.abs(e.clientY-dg.y0)<6)return;dg.on=true;cancelLp();
+    var rc=dg.row.getBoundingClientRect();dg.dy=dg.y0-rc.top;
+    var ph=document.createElement("div");ph.className="ph";ph.style.height=rc.height+"px";dg.row.parentNode.insertBefore(ph,dg.row);dg.ph=ph;
+    dg.row.classList.add("drag");dg.row.style.width=rc.width+"px";dg.row.style.left=rc.left+"px";
+    try{LST.setPointerCapture(dg.pid)}catch(x){}requestAnimationFrame(tick)}
+  dg.row.style.top=(dg.y-dg.dy)+"px";place()});
+LST.addEventListener("pointerup",function(){if(!dg)return;var d=dg;dg=null;
+  if(d.on){LST.insertBefore(d.row,d.ph);d.ph.parentNode.removeChild(d.ph);d.row.classList.remove("drag");d.row.style.top=d.row.style.left=d.row.style.width="";applyDom()}});
+LST.addEventListener("pointercancel",function(){if(!dg)return;var d=dg;dg=null;if(d.on)render()});
+var TR={f:"redraft",src:"mine",A:[],B:[],note:"",ov:{},cu:{}};
+try{TR.ov=JSON.parse(localStorage.getItem("ffr4o"))||{}}catch(e){}
+function tsave(){try{localStorage.setItem("ffr4o",JSON.stringify(TR.ov))}catch(e){}}
+var PICKS=[["2027 1st (early)",6],["2027 1st (mid)",14],["2027 1st (late)",24],["2027 2nd (early)",34],["2027 2nd (mid)",42],["2027 2nd (late)",50],["2027 3rd",64],["2027 4th",85],["2028 1st",14],["2028 2nd",42],["2028 3rd",64]];
+function tval(r){return 100*Math.exp(-0.032*(r-1))}
+function tadj(v){return 100*Math.pow(v/100,1.35)}
+function tmap(){
+  var m={},k=0;TR.note="";
+  if(TR.src==="avg"){
+    var agg={};docs.filter(function(d){return pubOf(d,TR.f)}).forEach(function(d){var r=0;
+      d.data[TR.f].forEach(function(x){if(typeof x!=="string"||x==="-"||(TR.f==="dynasty"&&/^(K|DEF)\|/.test(x)))return;r++;var a=agg[x]||(agg[x]={s:x,sum:0,c:0});a.sum+=r;a.c++})});
+    Object.keys(agg).map(function(x){return agg[x]}).sort(function(a,b){return a.sum/a.c-b.sum/b.c||b.c-a.c}).forEach(function(a){var q=parse(a.s);k++;m[a.s]={pos:q[0],name:q[1],rank:k,v:tval(k)}});
+    if(!k)TR.note="No community rankings yet, so values come from your rankings."}
+  if(!k)S[TR.f].forEach(function(p){if(p.tier)return;k++;m[p.pos+"|"+p.name]={pos:p.pos,name:p.name,rank:k,v:tval(k)}});
+  if(TR.f==="dynasty")PICKS.forEach(function(p){m["PK|"+p[0]]={pos:"PK",name:p[0],rank:p[1],v:tval(p[1])*(p[0].indexOf("2028")===0?0.9:1)}});
+  Object.keys(TR.cu).forEach(function(k){m[k]={pos:"CU",name:TR.cu[k],rank:0,v:0,custom:true}});
+  return m}
+function tv(m,k){var o=TR.ov[TR.f+"~"+k];return(o!==undefined&&isFinite(o))?o:(m[k].custom?0:tadj(m[k].v))}
+function tside(m,s){var t=0,h="";TR[s].forEach(function(k){var a=m[k];if(!a)return;var x=tv(m,k),o=TR.ov[TR.f+"~"+k],has=o!==undefined&&isFinite(o);t+=x;
+  h+='<div class="asset" style="--c:var(--'+a.pos+')"><b>'+esc(a.name)+'</b><i>'+(a.pos==="PK"?"Pick":a.pos==="CU"?"Custom":a.pos)+(a.custom?'':' \u00b7 \u2248#'+a.rank)+'</i><input class="vin'+(has?' ov':'')+'" type="number" inputmode="decimal" min="0" step="1" data-vk="'+esc(k)+'" placeholder="'+(a.custom?'0':tadj(a.v).toFixed(0))+'" value="'+(has?o:"")+'" aria-label="Value"><button data-rm="'+s+'" data-k="'+esc(k)+'" aria-label="Remove">\u2715</button></div>'});return{h:h,t:t}}
+function tradeRes(s,m){m=m||tmap();var q=document.getElementById("t"+s).value.trim().toLowerCase(),el=document.getElementById("tr"+s);
+  if(!q){el.innerHTML="";return}
+  var used=TR.A.concat(TR.B);
+  var r=Object.keys(m).filter(function(k){if(used.indexOf(k)>=0||m[k].custom)return false;var a=m[k];return a.name.toLowerCase().indexOf(q)>=0||(q.indexOf("pick")===0&&a.pos==="PK")}).sort(function(x,y){return m[x].rank-m[y].rank}).slice(0,6);
+  el.innerHTML=r.length?r.map(function(k){var a=m[k];return'<button class="res" data-add="'+s+'" data-k="'+esc(k)+'" style="--c:var(--'+a.pos+')"><b>'+esc(a.name)+'</b><i>'+(a.pos==="PK"?"Pick":a.pos)+' \u00b7 \u2248#'+a.rank+'</i></button>'}).join(""):'<div class="emp">No match.</div>'}
+function tradeSkel(){document.getElementById("trade").innerHTML='<div class="fmt" id="tfmt"></div><div class="cc"><select id="tsrc" aria-label="Value source"><option value="mine">Values from my rankings</option><option value="avg">Values from community average</option></select></div>'
+  +["A","B"].map(function(s){return'<div class="tside"><h3>'+(s==="A"?"You give":"You get")+'</h3><input id="t'+s+'" placeholder="Search a player or type \u201cpick\u201d" autocomplete="off"><div class="tres" id="tr'+s+'"></div><div id="tl'+s+'"></div><div class="cadd"><input id="tcn'+s+'" placeholder="Custom name (optional)" maxlength="40"><input id="tcv'+s+'" type="number" inputmode="decimal" min="0" placeholder="Value"><button class="sec" data-ca="'+s+'">Add</button></div><div class="tot" id="tt'+s+'"></div></div>'}).join("")
+  +'<div class="verdict" id="tv"></div><p class="sub">Each player is valued by rank position (the top player is 100 and values fall off down the list), with a bonus for top-end talent so one star outweighs several depth players. Each asset shows its standard value in grey. Type your own number in the box to override it, or clear the box to go back to the standard value. You can also add a custom asset with your own value. These are not market prices.</p>'}
+function tradeUpdate(){
+  var m=tmap();["A","B"].forEach(function(s){TR[s]=TR[s].filter(function(k){return m[k]})});
+  document.getElementById("tfmt").innerHTML=["redraft","dynasty"].map(function(f){return'<button data-tf="'+f+'" aria-pressed="'+(TR.f===f)+'">'+f[0].toUpperCase()+f.slice(1)+'</button>'}).join("");
+  document.getElementById("tsrc").value=TR.src;
+  var a=tside(m,"A"),b=tside(m,"B");
+  document.getElementById("tlA").innerHTML=a.h;document.getElementById("tlB").innerHTML=b.h;
+  document.getElementById("ttA").textContent=TR.A.length?"Total: "+a.t.toFixed(0):"";document.getElementById("ttB").textContent=TR.B.length?"Total: "+b.t.toFixed(0):"";
+  var A=a.t,B=b.t,h=TR.note?'<div class="sub">'+esc(TR.note)+'</div>':"";
+  if(!TR.A.length&&!TR.B.length)h+="Add players or picks to each side to compare.";
+  else{var d=B-A,big=Math.max(A,B),pc=big?Math.abs(d)/big:0,tag;
+    if(pc<0.08)tag="Fair trade";else if(pc<0.2)tag=d>0?"Slight edge: you":"Slight edge: them";else tag=d>0?"You win this trade":"You lose this trade";
+    h+='<b>'+tag+'</b> \u00b7 you give '+A.toFixed(0)+', you get '+B.toFixed(0)+(pc>=0.08?' (gap '+Math.abs(d).toFixed(0)+', '+(pc*100).toFixed(0)+'%)':'')
+      +'<div class="vbar"><span style="width:'+(A+B?A/(A+B)*100:50)+'%;background:var(--WR)"></span><span style="flex:1;background:var(--accent)"></span></div><small>Blue is what you give. Green is what you get.</small>';
+    if(pc>=0.08){var used=TR.A.concat(TR.B),gap=Math.abs(d);
+      var c=Object.keys(m).filter(function(k){return used.indexOf(k)<0&&!m[k].custom}).sort(function(x,y){return Math.abs(tadj(m[x].v)-gap)-Math.abs(tadj(m[y].v)-gap)}).slice(0,3).map(function(k){return esc(m[k].name)});
+      h+='<div class="sub">'+(d>0?"For a fairer deal, they could add: ":"To even it out, ask them to add: ")+c.join(", ")+'</div>'}}
+  document.getElementById("tv").innerHTML=h;tradeRes("A",m);tradeRes("B",m)}
+function tradeRender(){if(!document.getElementById("trade").firstChild)tradeSkel();tradeUpdate()}
+var TRD=document.getElementById("trade");
+TRD.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;
+  var tf=b.getAttribute("data-tf"),ad=b.getAttribute("data-add"),rm=b.getAttribute("data-rm"),k=b.getAttribute("data-k");
+  if(tf){TR.f=tf;tradeUpdate()}
+  else if(ad){TR[ad].push(k);document.getElementById("t"+ad).value="";tradeUpdate()}
+  else if(rm){TR[rm]=TR[rm].filter(function(x){return x!==k});if(k.indexOf("CU|")===0&&TR.A.indexOf(k)<0&&TR.B.indexOf(k)<0)delete TR.cu[k];tradeUpdate()}
+  else if(b.getAttribute("data-ca")){var s2=b.getAttribute("data-ca"),nm2=document.getElementById("tcn"+s2).value.trim(),vv=document.getElementById("tcv"+s2).value.trim();
+    if(!nm2){document.getElementById("tcn"+s2).focus();return}
+    var ck="CU|"+nm2;TR.cu[ck]=nm2;delete TR.ov[TR.f+"~"+ck];if(vv!==""&&!isNaN(+vv))TR.ov[TR.f+"~"+ck]=Math.max(0,+vv);tsave();
+    if(TR.A.indexOf(ck)<0&&TR.B.indexOf(ck)<0)TR[s2].push(ck);
+    document.getElementById("tcn"+s2).value="";document.getElementById("tcv"+s2).value="";tradeUpdate()}});
+TRD.addEventListener("input",function(e){if(e.target.id==="tA")tradeRes("A");if(e.target.id==="tB")tradeRes("B")});
+TRD.addEventListener("change",function(e){if(e.target.id==="tsrc"){TR.src=e.target.value;tradeUpdate();return}
+  var vk=e.target.getAttribute&&e.target.getAttribute("data-vk");
+  if(vk){var key=TR.f+"~"+vk,v=e.target.value.trim();if(v===""||isNaN(+v))delete TR.ov[key];else TR.ov[key]=Math.max(0,+v);tsave();tradeUpdate()}});
+document.getElementById("nav").onclick=function(e){var b=e.target.closest("button");if(!b)return;sec=b.getAttribute("data-s");render();window.scrollTo(0,0)};
+document.getElementById("srch").oninput=function(){q=this.value.trim().toLowerCase();render()};
+function nrm(x){return x.toLowerCase().replace(/[’'.]/g,"").replace(/\b(jr|sr|ii|iii|iv)\b/g,"").replace(/\s+/g," ").trim()}
+function parseImp(txt){
+  var idx={},out=[],seen={},skipped=0,added=0,hadTier=false;
+  S[fmt].forEach(function(p){if(!p.tier)idx[nrm(p.name)]=p});
+  txt.split(/\r?\n/).forEach(function(L){L=L.trim();if(!L)return;
+    if(/^tier\b/i.test(L)){hadTier=true;if(out.length&&!out[out.length-1].tier)out.push({id:nid(),tier:true});return}
+    var m=L.replace(/^\s*#?\d+\s*[.):\-]?\s*/,""),pm=m.match(/\b(QB|RB|WR|TE)\s?\d{0,3}\b/i),pos=pm?pm[1].toUpperCase():null,cut=/\t|\||,|\s-\s|\(/;
+    var nm3=(pm?m.slice(0,pm.index):m).split(cut)[0].trim();
+    if(!nm3&&pm)nm3=m.slice(pm.index+pm[0].length).split(cut)[0].trim();
+    if(nm3.length<3){skipped++;return}
+    var key=nrm(nm3),p=idx[key];
+    if(!p){if(!pos){skipped++;return}p=mk(nm3.replace(/'/g,"’"),pos);idx[key]=p;added++}
+    if(seen[p.id])return;seen[p.id]=1;out.push(p)});
+  return{out:out,n:out.filter(function(p){return!p.tier}).length,added:added,skipped:skipped,hadTier:hadTier}}
+function applyImp(r){
+  var cur=S[fmt],inn={},res=[],cnt=0;
+  r.out.forEach(function(p){if(!p.tier)inn[p.id]=1});
+  r.out.forEach(function(p){if(!p.tier){if(!r.hadTier&&cnt>0&&cnt%12===0)res.push({id:nid(),tier:true});cnt++}res.push(p)});
+  var rest=cur.filter(function(p){return!p.tier&&!inn[p.id]});
+  if(rest.length){res.push({id:nid(),tier:true});rest.forEach(function(p){res.push(p)})}
+  S[fmt]=res;players=res;PT[fmt]={};ensurePT(fmt);save();render()}
+document.getElementById("imb").onclick=function(){document.getElementById("impt").value="";document.getElementById("imp").hidden=false};
+document.getElementById("impno").onclick=function(){document.getElementById("imp").hidden=true};
+document.getElementById("impyes").onclick=function(){
+  var r=parseImp(document.getElementById("impt").value);document.getElementById("imp").hidden=true;
+  if(r.n<5){ask("I couldn’t find at least 5 players in that text. Each line needs a name, and new players also need a position (QB, RB, WR, or TE).","OK",null);return}
+  ask("Import "+r.n+" players into your "+fmt+" list"+(r.added?" ("+r.added+" new)":"")+"? This replaces your current order."+(r.skipped?" "+r.skipped+" lines were skipped.":""),"Import",function(){applyImp(r)})};
+/* ---- mock drafts ---- */
+var MD={type:"redraft",teams:12,rounds:15,slot:1,ord:"snake",vary:1,flex:0,on:false,picks:[],pool:[],tab:"avail",f:"ALL",q:"",t:null};
+var MDR={redraft:[10,12,15,16],startup:[10,15,20,25],rookie:[2,3,4,5]},MDD={redraft:15,startup:20,rookie:4};
+function mdName(t){return t===MD.slot-1?"You":"Team "+(t+1)}
+function mdTeam(i){var r=Math.floor(i/MD.teams),p=i%MD.teams;return(MD.ord==="snake"&&r%2)?MD.teams-1-p:p}
+function mdDone(){return MD.picks.length>=MD.teams*MD.rounds}
+function mdPool(){
+  var a=[];(MD.type==="redraft"?S.redraft:S.dynasty).forEach(function(p){if(!p.tier)a.push({id:p.pos+"|"+p.name,pos:p.pos,name:p.name})});
+  if(MD.type==="rookie"){a=a.filter(function(x){return ROOKIE[x.id]});RKN.forEach(function(r){var id=r[0]+"|"+r[1];if(!a.some(function(x){return x.id===id}))a.push({id:id,pos:r[0],name:r[1]})})}
+  return a}
+function mdAvail(){var tk={};MD.picks.forEach(function(p){tk[p.id]=1});return MD.pool.filter(function(x){return!tk[x.id]})}
+function mdOk(t,x,rd){var c={};MD.picks.forEach(function(p){if(p.team===t){var ps=p.id.split("|")[0];c[ps]=(c[ps]||0)+1}});
+  if(MD.flex&&isFlex(x.pos)){var fl=(c.FLEX||0)+1;if(fl>=MD.flex+1)return false;c.FLEX=fl}
+  var lim={QB:3,TE:3,K:1,DEF:1};if(lim[x.pos]&&(c[x.pos]||0)>=lim[x.pos])return false;
+  if(MD.type==="redraft"&&(x.pos==="K"||x.pos==="DEF")&&rd<MD.rounds-2)return false;
+  if(MD.type!=="rookie"&&x.pos==="QB"&&(c.QB||0)>=1&&rd<8)return false;
+  return true}
+function mdStart(){MD.pool=mdPool();var cap=Math.max(1,Math.floor(MD.pool.length/MD.teams));MD.capped=MD.rounds>cap;MD.rounds=Math.min(MD.rounds,cap);MD.picks=[];MD.on=true;MD.tab="avail";MD.f="ALL";MD.q="";mdFrame();mdNext()}
+function mdNext(){clearTimeout(MD.t);mdRefresh();if(!mdDone()&&mdTeam(MD.picks.length)!==MD.slot-1)MD.t=setTimeout(mdCpu,170)}
+function mdCpu(){var n=MD.picks.length;if(mdDone())return;var t=mdTeam(n),rd=Math.floor(n/MD.teams),av=mdAvail().filter(function(x){return mdOk(t,x,rd)});if(!av.length)av=mdAvail();
+  var tau=[0.5,1.5,3][MD.vary],w=av.slice(0,12).map(function(x,j){return Math.exp(-j/tau)}),r=Math.random()*w.reduce(function(a,b){return a+b},0),k=0;
+  for(;k<w.length-1;k++){r-=w[k];if(r<=0)break}
+  MD.picks.push({team:t,id:av[k].id});mdNext()}
+function mockSetup(){
+  var sel=function(id,o,cur){return'<select id="'+id+'">'+o.map(function(x){return'<option value="'+x[0]+'"'+(String(x[0])===String(cur)?" selected":"")+'>'+x[1]+'</option>'}).join("")+'</select>'},sl=[];
+  for(var i=1;i<=MD.teams;i++)sl.push([i,"Pick "+i]);
+  return'<div class="fmt">'+[["redraft","Redraft"],["startup","Dynasty startup"],["rookie","Rookie draft"]].map(function(x){return'<button data-mt="'+x[0]+'" aria-pressed="'+(MD.type===x[0])+'">'+x[1]+'</button>'}).join("")+'</div>'
+  +'<div class="tside"><div class="mrow"><label>Teams</label>'+sel("mdT",[[8,8],[10,10],[12,12],[14,14]],MD.teams)+'</div>'
+  +'<div class="mrow"><label>Rounds</label>'+sel("mdR",MDR[MD.type].map(function(x){return[x,x]}),MD.rounds)+'</div>'
+  +'<div class="mrow"><label>Your pick</label>'+sel("mdS",sl,MD.slot)+'</div>'
+  +'<div class="mrow"><label>Draft order</label>'+sel("mdO",[["snake","Snake"],["linear","Linear"]],MD.ord)+'</div>'
+  +'<div class="mrow"><label>Flex spots</label>'+sel("mdF",[[0,"None"],[1,"1 FLEX"],[2,"2 FLEX"]],MD.flex)+'</div>'
+  +'<div class="mrow"><label>Computer picks</label>'+sel("mdV",[[0,"Stick to my rankings"],[1,"Some variety"],[2,"Lots of variety"]],MD.vary)+'</div>'
+  +'<p class="sub">'+(MD.type==="redraft"?"Players come from your Redraft rankings, including kickers and defenses.":MD.type==="startup"?"Players come from your Dynasty rankings.":"Players are the 2026 rookies, ranked in your Dynasty order. The rookie pool is small, so rounds are capped to what it can fill.")+'</p>'
+  +'<button class="pri" data-md="start" style="width:100%">Start mock draft</button></div>'}
+function mockRender(){var el=document.getElementById("mock");if(MD.on)mdFrame();else el.innerHTML=mockSetup()}
+function mdFrame(){document.getElementById("mock").innerHTML='<div class="verdict" id="mdhd"></div><div class="fmt" id="mdtabs"></div>'+(MD.tab==="avail"?'<div class="tabs" id="mdpos"></div><div class="srchw"><input id="mdq" type="search" placeholder="Search available players" autocomplete="off" value="'+esc(MD.q)+'"></div>':"")+'<div id="mdl"></div>';mdRefresh()}
+function mdShort(id){var x=id.split("|"),nm4=x[1].split(" ");return(nm4.length>1?nm4[0][0]+". "+nm4.slice(1).join(" "):x[1])}
+function mdRefresh(){
+  var hd=document.getElementById("mdhd");if(!hd)return;
+  var n=MD.picks.length,tot=MD.teams*MD.rounds,done=n>=tot,t=done?0:mdTeam(n),me2=!done&&t===MD.slot-1;
+  hd.innerHTML=(done?'<b>Draft complete</b> · '+tot+' picks':'<b>Round '+(Math.floor(n/MD.teams)+1)+', pick '+(n%MD.teams+1)+'</b> (overall '+(n+1)+' of '+tot+')<br>On the clock: <b>'+mdName(t)+'</b>'+(me2?" \u2014 your pick!":"\u2026"))+(MD.capped?'<br><small>Rounds were limited to what the player pool can fill.</small>':'')
+    +'<div class="acts2">'+(done?'':'<button class="sec" data-md="undo">Undo</button><button class="sec" data-md="auto"'+(me2?'':' disabled')+'>Auto-pick</button>')+'<button class="sec" data-md="quit">'+(done?"New mock draft":"Quit")+'</button></div>';
+  document.getElementById("mdtabs").innerHTML=[["avail","Available"],["team","My team"],["board","Board"]].map(function(x){return'<button data-mtab="'+x[0]+'" aria-pressed="'+(MD.tab===x[0])+'">'+x[1]+'</button>'}).join("");
+  var L=document.getElementById("mdl"),h="";
+  if(MD.tab==="avail"){
+    var pp=document.getElementById("mdpos");if(pp)pp.innerHTML=POS.filter(function(p){return p==="ALL"||MD.pool.some(function(x){return x.pos===p})}).map(function(p){return'<button class="tab" data-mf="'+p+'" aria-pressed="'+(p===MD.f)+'">'+p+'</button>'}).join("");
+    var rank={},ql=MD.q.toLowerCase();MD.pool.forEach(function(x,i){rank[x.id]=i+1});
+    mdAvail().filter(function(x){return(MD.f==="ALL"||x.pos===MD.f)&&(!ql||x.name.toLowerCase().indexOf(ql)>=0)}).slice(0,60).forEach(function(x){
+      h+='<div class="row" style="--c:var(--'+x.pos+')"><div class="rk">'+rank[x.id]+'</div><div class="nm"><b>'+esc(x.name)+'</b><span>'+x.pos+'</span></div><button class="pri" data-md="pick" data-id="'+esc(x.id)+'"'+(me2?"":" disabled")+'>Draft</button></div>'});
+    L.innerHTML=h||'<div class="empty">No players match.</div>'}
+  else if(MD.tab==="team"){
+    ["QB","RB","WR","TE","K","DEF"].forEach(function(ps){var rows=MD.picks.map(function(p,i){return{p:p,i:i}}).filter(function(o){return o.p.team===MD.slot-1&&o.p.id.split("|")[0]===ps});
+      if(rows.length)h+='<div class="th"><span>'+ps+'</span><i class="ln"></i></div>'+rows.map(function(o){return'<div class="row" style="--c:var(--'+ps+')"><div class="rk">'+(Math.floor(o.i/MD.teams)+1)+'</div><div class="nm"><b>'+esc(o.p.id.split("|")[1])+'</b><span>Round '+(Math.floor(o.i/MD.teams)+1)+', pick '+(o.i%MD.teams+1)+'</span></div></div>'}).join("")});
+    L.innerHTML=h||'<div class="empty">You haven’t drafted anyone yet.</div>'}
+  else{
+    var g=[];for(var r=0;r<MD.rounds;r++){g.push([]);for(var c=0;c<MD.teams;c++)g[r].push(null)}
+    MD.picks.forEach(function(p,i){g[Math.floor(i/MD.teams)][p.team]=p.id});
+    h='<div class="bdw"><table class="bd"><tr><th></th>';for(var c2=0;c2<MD.teams;c2++)h+='<th'+(c2===MD.slot-1?' class="me"':'')+'>'+(c2===MD.slot-1?"You":"T"+(c2+1))+'</th>';h+='</tr>';
+    g.forEach(function(row,ri){h+='<tr><th>'+(ri+1)+'</th>'+row.map(function(id,c3){return id?'<td'+(c3===MD.slot-1?' class="me"':'')+' style="border-bottom:3px solid var(--'+id.split("|")[0]+')">'+esc(mdShort(id))+'</td>':'<td'+(c3===MD.slot-1?' class="me"':'')+'></td>'}).join("")+'</tr>'});
+    L.innerHTML=h+'</table></div>'}
+}
+var MK=document.getElementById("mock");
+MK.addEventListener("click",function(e){var b=e.target.closest("button");if(!b||b.disabled)return;
+  var ty=b.getAttribute("data-mt"),m=b.getAttribute("data-md"),tab=b.getAttribute("data-mtab"),f=b.getAttribute("data-mf");
+  if(ty){MD.type=ty;MD.rounds=MDD[ty];MD.ord=ty==="rookie"?"linear":"snake";mockRender()}
+  else if(m==="start")mdStart();
+  else if(m==="pick"){var n=MD.picks.length;if(mdDone()||mdTeam(n)!==MD.slot-1)return;MD.picks.push({team:MD.slot-1,id:b.getAttribute("data-id")});mdNext()}
+  else if(m==="auto"){var n2=MD.picks.length;if(mdDone()||mdTeam(n2)!==MD.slot-1)return;var av=mdAvail().filter(function(x){return mdOk(MD.slot-1,x,Math.floor(n2/MD.teams))});if(av.length){MD.picks.push({team:MD.slot-1,id:av[0].id});mdNext()}}
+  else if(m==="undo"){clearTimeout(MD.t);while(MD.picks.length){var p=MD.picks.pop();if(p.team===MD.slot-1)break}mdNext()}
+  else if(m==="quit"){clearTimeout(MD.t);MD.on=false;mockRender()}
+  else if(tab){MD.tab=tab;mdFrame()}
+  else if(f){MD.f=f;mdRefresh()}});
+MK.addEventListener("change",function(e){var id=e.target.id,v=e.target.value;
+  if(id==="mdT"){MD.teams=+v;if(MD.slot>MD.teams)MD.slot=1}else if(id==="mdR")MD.rounds=+v;else if(id==="mdS")MD.slot=+v;else if(id==="mdO")MD.ord=v;else if(id==="mdV")MD.vary=+v;else if(id==="mdF")MD.flex=+v;else return;mockRender()});
+MK.addEventListener("input",function(e){if(e.target.id==="mdq"){MD.q=e.target.value.trim();mdRefresh()}});
+/* ---- cloud ---- */
+function autoRestore(){try{if(localStorage.getItem("ffr5r"))return;var sf=fmt,sp=players;["redraft","dynasty"].forEach(function(f){fmt=f;players=S[f];restoreMissing()});fmt=sf;players=sp;localStorage.setItem("ffr5r","1");saveLocal()}catch(e){}}
+async function cloudPull(){
+  if(apiOK===false)return;
+  try{
+    var r=await fetch(API+"?uid="+encodeURIComponent(uid),{cache:"no-store"});
+    if(!r.ok)throw 0;
+    var all=await r.json();
+    apiOK=true;
+    docs=Object.keys(all).map(function(k){return{id:k,data:all[k]||{}}});
+  }catch(e){apiOK=false;docs=[]}
+}
+async function cloudSync(){
+  try{
+    var r=await fetch(API+"?uid="+encodeURIComponent(uid),{cache:"no-store"});
+    if(!r.ok)throw 0;
+    var all=await r.json();
+    apiOK=true;
+    docs=Object.keys(all).map(function(k){return{id:k,data:all[k]||{}}});
+    var mine=all[uid],localT=0;
+    try{localT=+JSON.parse(localStorage.getItem("ffr4")||"{}").uAt||0}catch(e){}
+    if(mine&&!importedAt&&(+mine.uAt||0)>=localT){
+      if(Array.isArray(mine.redraft)&&mine.redraft.length)S.redraft=fromStr(mine.redraft);
+      if(Array.isArray(mine.dynasty)&&mine.dynasty.length)S.dynasty=noKD(fromStr(mine.dynasty));
+      PT=mine.pt?migPT(mine.pt):{redraft:{},dynasty:{}};
+      if(mine.pub)pub={redraft:!!mine.pub.redraft,dynasty:!!mine.pub.dynasty};
+      ensurePT("redraft");ensurePT("dynasty");
+      saveLocal();
+    }else push();
+  }catch(e){apiOK=false;docs=[]}
+}
+function b64e(s){try{return btoa(unescape(encodeURIComponent(s))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}catch(e){return""}}
+function b64d(s){try{s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";return decodeURIComponent(escape(atob(s)))}catch(e){return""}}
+function syncCode(){return"FFR3"+b64e(JSON.stringify({u:Date.now(),r:toStr(S.redraft),d:toStr(S.dynasty),t:PT}))}
+function readCode(c){c=String(c||"").trim();var k=c.indexOf("FFR3");if(k>=0)c=c.slice(k+4);if(!c)return null;var o=null;try{o=JSON.parse(b64d(c))}catch(e){return null}if(!o||(!Array.isArray(o.r)&&!Array.isArray(o.d)))return null;return o}
+document.getElementById("syncb").onclick=function(){
+  document.getElementById("synck").value=uid;
+  document.getElementById("syncn").value=nm;
+  document.getElementById("synct").value=syncCode();
+  document.getElementById("synci").value="";
+  document.getElementById("sync").hidden=false};
+document.getElementById("syncx").onclick=function(){document.getElementById("sync").hidden=true};
+document.getElementById("syncc").onclick=function(){var t=document.getElementById("synct");t.focus();t.select();try{navigator.clipboard.writeText(t.value)}catch(e){}};
+document.getElementById("syncl").onclick=function(){var t=document.getElementById("synct");t.value=location.href.split("#")[0]+"#ffr="+syncCode();t.focus();t.select();try{navigator.clipboard.writeText(t.value)}catch(e){}};
+document.getElementById("synckeysave").onclick=function(){
+  var k=document.getElementById("synck").value.trim().toLowerCase().replace(/[^a-z0-9\-_]/g,"");
+  if(k.length<3){ask("Use at least 3 letters or numbers for your sync key.","OK",null);return}
+  uid=k;nm=document.getElementById("syncn").value.trim();
+  try{localStorage.setItem("ffr_key",uid);localStorage.setItem("ffr_name",nm)}catch(e){}
+  document.getElementById("sync").hidden=true;
+  apiOK=null;
+  cloudSync().then(function(){render()});
+};
+document.getElementById("syncload").onclick=function(){
+  var o=readCode(document.getElementById("synci").value);
+  if(!o){ask("That doesn’t look like a sync code. Copy the whole code from the other device and try again.","OK",null);return}
+  ask("Load this list onto this device? It replaces the redraft and dynasty lists saved here.","Load",function(){
+    if(Array.isArray(o.r)&&o.r.length)S.redraft=fromStr(o.r);
+    if(Array.isArray(o.d)&&o.d.length)S.dynasty=noKD(fromStr(o.d));
+    PT=o.t?migPT(o.t):{redraft:{},dynasty:{}};
+    ensurePT("redraft");ensurePT("dynasty");
+    saveLocal();players=S[fmt];document.getElementById("sync").hidden=true;render();
+    push();
+  });
+};
+async function init(){
+  autoRestore();
+  await cloudSync();
+  render();
+}
+render();init();
+</script>
+</body>
+</html>
