@@ -120,6 +120,7 @@ textarea{width:100%;height:200px;margin-top:10px;font:14px/1.4 ui-monospace,Menl
   <div id="list"></div>
   <div id="trade" hidden></div>
   <div id="mock" hidden></div>
+  <div id="settings" hidden></div>
   <div id="mine">
     <div class="add">
       <h2>Add a player</h2>
@@ -132,31 +133,18 @@ textarea{width:100%;height:200px;margin-top:10px;font:14px/1.4 ui-monospace,Menl
     <div class="foot">
       <button class="sec" id="exp">Copy as text</button>
       <button class="sec" id="imb">Import list</button>
-      <button class="sec" id="rest">Restore removed players</button>
-      <button class="sec" id="rst">Reset list</button>
-      <button class="sec" id="syncb">Sync devices</button>
     </div>
     <textarea id="out" hidden readonly></textarea>
   </div>
   <div class="dlg" id="imp" hidden><div class="box"><p>Import a ranking list</p><p class="sub">Paste one player per line, like “1. Jahmyr Gibbs RB1”. Players that aren’t in your list yet need a position (QB, RB, WR, or TE). A line starting with “Tier” starts a new tier.</p><textarea id="impt" placeholder="1. Jahmyr Gibbs RB1&#10;2. Ja’Marr Chase WR1"></textarea><div class="acts"><button class="sec" id="impno">Cancel</button><button class="pri" id="impyes">Import</button></div></div></div>
   <div class="dlg" id="dlg" hidden><div class="box"><p id="dmsg"></p><div class="acts"><button class="sec" id="dno">Cancel</button><button class="pri danger" id="dyes">Remove</button></div></div></div>
-  <div class="dlg" id="sync" hidden><div class="box syncbox">
-    <p>Sync and share</p>
-    <p class="sub">Use the same sync key on every device you draft from — that is what keeps your lists together and what other people see you as in the Community tab.</p>
-    <label class="lbl" for="synck">Your sync key</label>
-    <input id="synck" maxlength="40" placeholder="e.g. smith-family-league" autocomplete="off">
-    <label class="lbl" for="syncn">Display name</label>
-    <input id="syncn" maxlength="24" placeholder="e.g. Chris" autocomplete="off">
-    <button class="pri" id="synckeysave" style="width:100%;margin-top:12px">Save key and name</button>
-    <p class="sub" style="margin:16px 0 0">Backup: copy this code to another device, or tap Copy link and open it there.</p>
-    <textarea id="synct" readonly></textarea>
-    <div class="acts2"><button class="sec" id="syncc">Copy code</button><button class="sec" id="syncl">Copy link</button></div>
-    <p class="sub" style="margin-top:12px">Paste a code from another device:</p>
-    <textarea id="synci" placeholder="Paste sync code here"></textarea>
-    <div class="acts2"><button class="pri" id="syncload">Load</button><button class="sec" id="syncx">Close</button></div>
-  </div></div>
 </div>
-<nav class="nav" id="nav"><button data-s="rank" aria-pressed="true"><span>☰</span>Rankings</button><button data-s="trade" aria-pressed="false"><span>⇄</span>Trade Calculator</button><button data-s="mock" aria-pressed="false"><span>▶</span>Mock Drafts</button></nav>
+<nav class="nav" id="nav">
+  <button data-s="rank" aria-pressed="true"><span>☰</span>Rankings</button>
+  <button data-s="trade" aria-pressed="false"><span>⇄</span>Trade</button>
+  <button data-s="mock" aria-pressed="false"><span>▶</span>Mock Drafts</button>
+  <button data-s="settings" aria-pressed="false"><span>⚙</span>Settings</button>
+</nav>
 <script>
 var GP=[
 [1,"RB","Christian McCaffrey"],
@@ -251,10 +239,11 @@ var RR=[[4,"RB","Jeremiyah Love"],[5,"WR","Carnell Tate|Jordyn Tyson|Makai Lemon
 function groups(f){var g=GP.concat(f==="dynasty"?RD:RR).map(function(x,i){return[x[0],x[1],x[2],i]}).sort(function(a,b){return a[0]-b[0]||a[3]-b[3]}).map(function(x){return[x[0],x[1],x[2]]});return f==="dynasty"?g:g.concat(GKD)}
 var POS=["ALL","QB","RB","WR","TE","FLEX","K","DEF"],n=0,filter="ALL",edit=false,fmt="redraft",S={redraft:[],dynasty:[]},pub={redraft:true,dynasty:true},players=[];
 var FLEXP=["RB","WR","TE"];
-function isFlex(p){return FLEXP.indexOf(p)>0}
+function isFlex(p){return FLEXP.indexOf(p)>-1}
 var PT={redraft:{},dynasty:{}};
 var API="/api/rankings",uid="",nm="",apiOK=null,docs=[],cf="redraft",cv="avg";
-(function(){try{uid=localStorage.getItem("ffr_key")||"";nm=localStorage.getItem("ffr_name")||""}catch(e){}
+var isAdmin=false;
+(function(){try{uid=localStorage.getItem("ffr_key")||"";nm=localStorage.getItem("ffr_name")||"";isAdmin=localStorage.getItem("ffr_admin")==="1"}catch(e){}
   if(!uid){uid="ffr-"+Math.random().toString(36).slice(2,8);try{localStorage.setItem("ffr_key",uid)}catch(e){}}})();
 function me(){return nm||uid}
 var sec="rank",q="";
@@ -290,8 +279,15 @@ function push(){
   if(busy){again=true;return}
   busy=true;
   var d={v:4,name:me(),redraft:toStr(S.redraft),dynasty:toStr(S.dynasty),pt:PT,pub:{redraft:!!pub.redraft,dynasty:!!pub.dynasty},uAt:Date.now()};
-  fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({uid:uid,data:d})})
-    .then(function(r){if(!r.ok)throw 0;docs=docs.filter(function(x){return x.id!==uid});docs.push({id:uid,data:d})})
+  fetch(API,{method:"POST",headers:{"Content-Type":"application/json","x-app-password":localStorage.getItem("ffr_pw")||""},body:JSON.stringify({uid:uid,data:d})})
+    .then(function(r){
+      if(r.status===401){
+        localStorage.removeItem("ffr_pw");apiOK=false;
+        alert("Incorrect password. Your rankings are saved locally but won't sync to the cloud.");throw 0;
+      }
+      if(!r.ok)throw 0;
+      docs=docs.filter(function(x){return x.id!==uid});docs.push({id:uid,data:d})
+    })
     .catch(function(){})
     .then(function(){busy=false;if(again){again=false;push()}});
 }
@@ -476,7 +472,7 @@ function comHTML(){
     var agg={};L.forEach(function(d){var r=0;d.data[cf].forEach(function(s){if(typeof s!=="string"||s==="-"||(cf==="dynasty"&&/^(K|DEF)\|/.test(s)))return;r++;var a=agg[s]||(agg[s]={s:s,sum:0,c:0,lo:r,hi:r});a.sum+=r;a.c++;if(r<a.lo)a.lo=r;if(r>a.hi)a.hi=r})});
     var rows=Object.keys(agg).map(function(x){return agg[x]}).sort(function(a,b){return a.sum/a.c-b.sum/b.c||b.c-a.c}),c={};
     rows.forEach(function(a){var q=parse(a.s);a.pos=q[0];a.nm=q[1];c[a.pos]=(c[a.pos]||0)+1;a.pr=c[a.pos]});
-    rows.forEach(function(a){if(filter!=="ALL"&&a.pos!==filter)return;k++;
+    rows.forEach(function(a){if(filter!=="ALL"&&(filter==="FLEX"?!isFlex(a.pos):a.pos!==filter))return;k++;
       h+='<div class="row" style="--c:var(--'+a.pos+')"><div class="rk">'+k+'</div><div class="nm"><b>'+esc(a.nm)+'</b><span>'+a.pos+(filter==="ALL"?a.pr:"")+'</span><i>avg '+(a.sum/a.c).toFixed(1)+' \u00b7 best '+a.lo+', worst '+a.hi+' \u00b7 '+a.c+' of '+L.length+'</i></div></div>'});
   }else{
     var d=L.filter(function(x){return x.id===cv})[0],t=1,c2={},lt=0;
@@ -484,7 +480,7 @@ function comHTML(){
     d.data[cf].forEach(function(s){if(typeof s!=="string"||(cf==="dynasty"&&/^(K|DEF)\|/.test(s)))return;
       if(s==="-"){t++;if(filter==="ALL")h+=hdr(t);return}
       var q=parse(s);c2[q[0]]=(c2[q[0]]||0)+1;
-      if(filter!=="ALL"&&q[0]!==filter)return;
+      if(filter!=="ALL"&&(filter==="FLEX"?!isFlex(q[0]):q[0]!==filter))return;
       if(filter!=="ALL"&&t!==lt){lt=t;h+=hdr(t)}
       k++;h+='<div class="row" style="--c:var(--'+q[0]+')"><div class="rk">'+k+'</div><div class="nm"><b>'+esc(q[1])+'</b><span>'+q[0]+(filter==="ALL"?c2[q[0]]:"")+'</span></div></div>'});
   }
@@ -495,19 +491,52 @@ function pubHTML(){
   if(!apiOK)return'';
   return'<div class="pub"><span>'+(pub[fmt]?'Shared as '+esc(me())+' — your '+fmt+' list shows in the Community tab.':'Private — your '+fmt+' list is not in the Community tab.')+'</span><button class="sec" id="pb">'+(pub[fmt]?'Unshare':'Share')+'</button></div>';
 }
+function renderSettings(){
+  var G=function(i){return document.getElementById(i)},trd=sec==="settings";
+  G("tbar").hidden=true;G("srchw").hidden=true;G("mine").hidden=true;G("list").hidden=true;G("trade").hidden=true;G("mock").hidden=true;
+  G("settings").hidden=!trd;
+  if(!trd)return;
+  var h='<div style="margin-bottom:24px"><h2>General Settings</h2>'
+    +'<div class="tside" style="margin-bottom:16px">'
+    +'<p class="sub" style="margin-bottom:10px">Your Sync Key keeps your rankings connected across devices.</p>'
+    +'<label class="lbl" for="synck">Your sync key</label>'
+    +'<input id="synck" value="'+esc(uid)+'" maxlength="40" style="width:100%;margin-bottom:8px" autocomplete="off">'
+    +'<label class="lbl" for="syncn">Display name</label>'
+    +'<input id="syncn" value="'+esc(nm)+'" maxlength="24" style="width:100%;margin-bottom:12px" autocomplete="off">'
+    +'<button class="pri" id="synckeysave" style="width:100%;margin-bottom:10px">Save key and name</button>'
+    +'<button class="sec" id="syncload" style="width:100%;margin-bottom:10px">Load from sync code</button>'
+    +'<button class="sec" id="syncc" style="width:100%;margin-bottom:10px">Copy my sync code</button>'
+    +'<button class="sec" id="syncl" style="width:100%">Copy link</button>'
+    +'</div>'
+    +'<div class="tside"><p class="sub" style="margin-bottom:10px">Reset or restore your own rankings.</p>'
+    +'<button class="sec" id="rest" style="width:100%;margin-bottom:8px">Restore removed players</button>'
+    +'<button class="sec" id="rst" style="width:100%">Reset my rankings</button></div></div>'
+    +'<div><h2>Admin Settings</h2>';
+  if(isAdmin){
+    h+='<div class="tside"><p class="sub" style="margin-bottom:10px">Delete all data from other users, or wipe the entire database.</p>'
+      +'<button class="sec" id="syncwipe" style="color:#c0392b;border-color:#c0392b;width:100%;margin-bottom:8px">Delete Everyone Else\'s Data</button>'
+      +'<button class="sec" id="wipeall" style="color:#c0392b;border-color:#c0392b;width:100%;margin-bottom:8px">Delete ALL Data</button>'
+      +'<button class="sec" id="logoutadmin" style="width:100%">Log out of Admin</button></div>';
+  } else {
+    h+='<div class="tside"><p class="sub" style="margin-bottom:10px">Enter your admin password to unlock administrative actions.</p>'
+      +'<input id="adminpw" type="password" placeholder="Admin Password" style="width:100%;margin-bottom:10px" autocomplete="off">'
+      +'<button class="pri" id="adminlogin" style="width:100%">Unlock Admin</button></div>';
+  }
+  G("settings").innerHTML=h+'</div>';
+}
 function render(){
-  var G=function(i){return document.getElementById(i)},rk=sec==="rank",com=rk&&fmt==="community",trd=sec==="trade",mkd=sec==="mock";
+  var G=function(i){return document.getElementById(i)},rk=sec==="rank",com=rk&&fmt==="community",trd=sec==="trade",mkd=sec==="mock",st=sec==="settings";
   if(rk&&!com)players=S[fmt];
   topbar();
-  G("tbar").hidden=!rk;G("srchw").hidden=!rk||com;G("mine").hidden=!rk||com;G("list").hidden=!rk;G("trade").hidden=!trd;G("mock").hidden=!mkd;
+  G("tbar").hidden=!rk;G("srchw").hidden=!rk||com;G("mine").hidden=!rk||com;G("list").hidden=!rk;G("trade").hidden=!trd;G("mock").hidden=!mkd;G("settings").hidden=!st;
   var ps=G("ps");if(ps&&ps.options){[].forEach.call(ps.options,function(o){var bad=fmt==="dynasty"&&(o.value==="K"||o.value==="DEF");o.hidden=bad;o.disabled=bad});if(fmt==="dynasty"&&(ps.value==="K"||ps.value==="DEF"))ps.value="WR"}
-  G("ttl").textContent=rk?"Rankings":trd?"Trade Calculator":"Mock Drafts";
-  G("sub").textContent=trd?"Compare both sides of a trade using values from your rankings or the community average.":mkd?"Practice a redraft, dynasty startup, or rookie draft against computer teams that draft from your rankings.":com?"See the average ranking, or look at one person’s list.":"Drag ☰ or tap ▲ ▼ to reorder. Press and hold a player’s name to remove them. Use Edit tiers to move or add dividers. Positional tiers are separate from your overall tiers.";
+  G("ttl").textContent=rk?"Rankings":trd?"Trade Calculator":mkd?"Mock Drafts":"Settings";
+  G("sub").textContent=trd?"Compare both sides of a trade using values from your rankings or the community average.":mkd?"Practice a redraft, dynasty startup, or rookie draft against computer teams that draft from your rankings.":com?"See the average ranking, or look at one person’s list.":st?"Manage your sync data and app settings.":"Drag ☰ or tap ▲ ▼ to reorder. Press and hold a player’s name to remove them. Use Edit tiers to move or add dividers. Positional tiers are separate from your overall tiers.";
   [].forEach.call(G("nav").children,function(b){b.setAttribute("aria-pressed",String(b.getAttribute("data-s")===sec))});
   G("pubbar").innerHTML=(rk&&!com)?pubHTML():"";
   G("list").className=q?"searching":"";
   G("list").innerHTML=rk?(com?comHTML():mineHTML()):"";
-  if(trd)tradeRender();if(mkd)mockRender();
+  if(trd)tradeRender();if(mkd)mockRender();if(st)renderSettings();
 }
 function swap(a,b){var t=players[a];players[a]=players[b];players[b]=t}
 document.getElementById("fmt").onclick=function(e){var b=e.target.closest("button");if(!b)return;
@@ -535,7 +564,10 @@ LST.onclick=function(e){
 };
 function idx(id){return players.findIndex(function(p){return p.id===id})}
 function add(){var i=document.getElementById("nm"),s=i.value.trim();if(!s){i.focus();return}
-  players.push(mk(s,document.getElementById("ps").value));i.value="";normPos();save();render()}
+  var pos=document.getElementById("ps").value;
+  var dup=players.some(function(p){return !p.tier && p.name.toLowerCase()===s.toLowerCase() && p.pos===pos});
+  if(dup){ask(s+" is already in your "+pos+" rankings.","OK",null);return}
+  players.push(mk(s,pos));i.value="";normPos();save();render()}
 document.getElementById("addb").onclick=add;
 document.getElementById("nm").onkeydown=function(e){if(e.key==="Enter")add()};
 var cb=null;
@@ -544,8 +576,6 @@ function closeDlg(){document.getElementById("dlg").hidden=true;cb=null}
 document.getElementById("dno").onclick=closeDlg;
 document.getElementById("dyes").onclick=function(){var f=cb;closeDlg();if(f)f()};
 document.getElementById("dlg").onclick=function(e){if(e.target===this)closeDlg()};
-document.getElementById("rst").onclick=function(){ask("Reset your "+fmt+" list to the starter tiers? Your changes will be lost.","Reset",function(){S[fmt]=build(fmt);PT[fmt]={};ensurePT(fmt);save();render()})};
-document.getElementById("rest").onclick=function(){ask("Add back any starter players you removed from your "+fmt+" list?","Add back",function(){var a=restoreMissing();normPos();save();render();if(!a)ask("Nothing to restore. Every starter player is already in your list.","OK",null)})};
 document.getElementById("exp").onclick=function(){
   var c={},t=1,r=0,L=["My fantasy rankings ("+fmt+")","","Tier 1"];
   players.forEach(function(p){if(p.tier){t++;L.push("","Tier "+t);return}c[p.pos]=(c[p.pos]||0)+1;L.push(++r+". "+p.name+" ("+p.pos+c[p.pos]+")")});
@@ -779,7 +809,8 @@ function autoRestore(){try{if(localStorage.getItem("ffr5r"))return;var sf=fmt,sp
 async function cloudPull(){
   if(apiOK===false)return;
   try{
-    var r=await fetch(API+"?uid="+encodeURIComponent(uid),{cache:"no-store"});
+    var r=await fetch(API+"?uid="+encodeURIComponent(uid),{cache:"no-store",headers:{"x-app-password":localStorage.getItem("ffr_pw")||""}});
+    if(r.status===401){localStorage.removeItem("ffr_pw");apiOK=false;alert("Incorrect password. Please refresh.");return}
     if(!r.ok)throw 0;
     var all=await r.json();
     apiOK=true;
@@ -788,7 +819,8 @@ async function cloudPull(){
 }
 async function cloudSync(){
   try{
-    var r=await fetch(API+"?uid="+encodeURIComponent(uid),{cache:"no-store"});
+    var r=await fetch(API+"?uid="+encodeURIComponent(uid),{cache:"no-store",headers:{"x-app-password":localStorage.getItem("ffr_pw")||""}});
+    if(r.status===401){localStorage.removeItem("ffr_pw");apiOK=false;alert("Incorrect password. Please refresh.");return}
     if(!r.ok)throw 0;
     var all=await r.json();
     apiOK=true;
@@ -809,38 +841,102 @@ function b64e(s){try{return btoa(unescape(encodeURIComponent(s))).replace(/\+/g,
 function b64d(s){try{s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";return decodeURIComponent(escape(atob(s)))}catch(e){return""}}
 function syncCode(){return"FFR3"+b64e(JSON.stringify({u:Date.now(),r:toStr(S.redraft),d:toStr(S.dynasty),t:PT}))}
 function readCode(c){c=String(c||"").trim();var k=c.indexOf("FFR3");if(k>=0)c=c.slice(k+4);if(!c)return null;var o=null;try{o=JSON.parse(b64d(c))}catch(e){return null}if(!o||(!Array.isArray(o.r)&&!Array.isArray(o.d)))return null;return o}
-document.getElementById("syncb").onclick=function(){
-  document.getElementById("synck").value=uid;
-  document.getElementById("syncn").value=nm;
-  document.getElementById("synct").value=syncCode();
-  document.getElementById("synci").value="";
-  document.getElementById("sync").hidden=false};
-document.getElementById("syncx").onclick=function(){document.getElementById("sync").hidden=true};
-document.getElementById("syncc").onclick=function(){var t=document.getElementById("synct");t.focus();t.select();try{navigator.clipboard.writeText(t.value)}catch(e){}};
-document.getElementById("syncl").onclick=function(){var t=document.getElementById("synct");t.value=location.href.split("#")[0]+"#ffr="+syncCode();t.focus();t.select();try{navigator.clipboard.writeText(t.value)}catch(e){}};
-document.getElementById("synckeysave").onclick=function(){
-  var k=document.getElementById("synck").value.trim().toLowerCase().replace(/[^a-z0-9\-_]/g,"");
-  if(k.length<3){ask("Use at least 3 letters or numbers for your sync key.","OK",null);return}
-  uid=k;nm=document.getElementById("syncn").value.trim();
-  try{localStorage.setItem("ffr_key",uid);localStorage.setItem("ffr_name",nm)}catch(e){}
-  document.getElementById("sync").hidden=true;
-  apiOK=null;
-  cloudSync().then(function(){render()});
-};
-document.getElementById("syncload").onclick=function(){
-  var o=readCode(document.getElementById("synci").value);
-  if(!o){ask("That doesn’t look like a sync code. Copy the whole code from the other device and try again.","OK",null);return}
-  ask("Load this list onto this device? It replaces the redraft and dynasty lists saved here.","Load",function(){
+document.getElementById("settings").addEventListener("click", function(e) {
+  var b = e.target.closest("button"); if(!b) return;
+  
+  if(b.id === "synckeysave"){
+    var k=document.getElementById("synck").value.trim().toLowerCase().replace(/[^a-z0-9\-_]/g,"");
+    if(k.length<3){ask("Use at least 3 letters or numbers for your sync key.","OK",null);return}
+    uid=k;nm=document.getElementById("syncn").value.trim();
+    try{localStorage.setItem("ffr_key",uid);localStorage.setItem("ffr_name",nm)}catch(e){}
+    apiOK=null;
+    cloudSync().then(function(){renderSettings()});
+    return;
+  }
+  
+  if(b.id === "syncload"){
+    var code = prompt("Paste sync code or URL here:");
+    if(!code) return;
+    var o = readCode(code);
+    if(!o){ask("That doesn’t look like a sync code.","OK",null);return}
     if(Array.isArray(o.r)&&o.r.length)S.redraft=fromStr(o.r);
     if(Array.isArray(o.d)&&o.d.length)S.dynasty=noKD(fromStr(o.d));
     PT=o.t?migPT(o.t):{redraft:{},dynasty:{}};
     ensurePT("redraft");ensurePT("dynasty");
-    saveLocal();players=S[fmt];document.getElementById("sync").hidden=true;render();
-    push();
-  });
-};
+    saveLocal();push();renderSettings();
+    return;
+  }
+  
+  if(b.id === "syncc"){
+    var t=syncCode();try{navigator.clipboard.writeText(t);alert("Sync code copied to clipboard!")}catch(e){prompt("Copy this code:",t)};
+    return;
+  }
+  
+  if(b.id === "syncl"){
+    var t=location.href.split("#")[0]+"#ffr="+syncCode();try{navigator.clipboard.writeText(t);alert("Link copied to clipboard!")}catch(e){prompt("Copy this link:",t)};
+    return;
+  }
+  
+  if(b.id === "rest"){ask("Add back any starter players you removed from your "+fmt+" list?","Add back",function(){var a=restoreMissing();normPos();save();renderSettings();if(!a)ask("Nothing to restore. Every starter player is already in your list.","OK",null)})}
+  if(b.id === "rst"){ask("Reset your "+fmt+" list to the starter tiers? Your changes will be lost.","Reset",function(){S[fmt]=build(fmt);PT[fmt]={};ensurePT(fmt);save();renderSettings()})}
+  
+  if(b.id === "adminlogin"){
+    var adminPw = document.getElementById("adminpw").value;
+    if(!adminPw) return;
+    isAdmin=true; try{localStorage.setItem("ffr_admin","1")}catch(e){}
+    renderSettings();
+    return;
+  }
+  
+  if(b.id === "logoutadmin"){
+    isAdmin=false; try{localStorage.removeItem("ffr_admin")}catch(e){}
+    renderSettings();
+    return;
+  }
+  
+  if(b.id === "syncwipe"){
+    if(!confirm("Are you sure you want to delete everyone else's rankings from the cloud? Only your list will remain. This cannot be undone.")) return;
+    var adminPw = prompt("Enter your Admin Password to confirm:");
+    if (!adminPw) return;
+    fetch(API+"?keep="+encodeURIComponent(uid),{
+      method:"DELETE",
+      headers:{
+        "x-app-password":localStorage.getItem("ffr_pw")||"",
+        "x-admin-password":adminPw
+      }
+    }).then(r=>{
+      if(r.ok){ alert("Everyone else's data has been deleted."); docs=docs.filter(x=>x.id===uid); renderSettings(); }
+      else if(r.status===403){ alert("Incorrect Admin Password. Data was not deleted."); }
+      else{ alert("Failed to wipe."); }
+    });
+    return;
+  }
+  
+  if(b.id === "wipeall"){
+    if(!confirm("Are you sure you want to delete EVERYONE'S data, including your own? This wipes the entire database. This cannot be undone.")) return;
+    var adminPw = prompt("Enter your Admin Password to confirm:");
+    if (!adminPw) return;
+    fetch(API+"?keep=____none____",{
+      method:"DELETE",
+      headers:{
+        "x-app-password":localStorage.getItem("ffr_pw")||"",
+        "x-admin-password":adminPw
+      }
+    }).then(r=>{
+      if(r.ok){ alert("The database has been completely wiped."); docs=[]; renderSettings(); }
+      else if(r.status===403){ alert("Incorrect Admin Password. Data was not deleted."); }
+      else{ alert("Failed to wipe."); }
+    });
+    return;
+  }
+});
+
 async function init(){
   autoRestore();
+  if (!localStorage.getItem("ffr_pw") && !location.hash) {
+    var pw = prompt("If this site is password protected, enter the password. Otherwise, leave blank:");
+    if (pw) localStorage.setItem("ffr_pw", pw);
+  }
   await cloudSync();
   render();
 }
