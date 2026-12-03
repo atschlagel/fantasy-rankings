@@ -275,11 +275,11 @@ function saveLocal(){try{localStorage.setItem("ffr4",JSON.stringify({redraft:toS
 var st=null,busy=false,again=false;
 function save(){saveLocal();if(apiOK){clearTimeout(st);st=setTimeout(push,900)}}
 function push(){
-  if(!apiOK)return;
-  if(busy){again=true;return}
+  if(!apiOK)return Promise.resolve();
+  if(busy){again=true;return Promise.resolve()}
   busy=true;
   var d={v:4,name:me(),redraft:toStr(S.redraft),dynasty:toStr(S.dynasty),pt:PT,pub:{redraft:!!pub.redraft,dynasty:!!pub.dynasty},uAt:Date.now()};
-  fetch(API,{method:"POST",headers:{"Content-Type":"application/json","x-app-password":localStorage.getItem("ffr_pw")||""},body:JSON.stringify({uid:uid,data:d})})
+  return fetch(API,{method:"POST",headers:{"Content-Type":"application/json","x-app-password":localStorage.getItem("ffr_pw")||""},body:JSON.stringify({uid:uid,data:d})})
     .then(function(r){
       if(r.status===401){
         localStorage.removeItem("ffr_pw");apiOK=false;
@@ -463,10 +463,19 @@ function comHTML(){
   var h='<div class="fmt">'+["redraft","dynasty"].map(function(f){return'<button data-cf="'+f+'" aria-pressed="'+(cf===f)+'">'+f[0].toUpperCase()+f.slice(1)+'</button>'}).join("")+'</div>';
   if(apiOK===false)return h+'<div class="empty">Cloud sync is unavailable right now, so the Community tab can’t load. Your rankings, the trade calculator and mock drafts still work on this device.</div>';
   if(!apiOK)return h+'<div class="empty">Loading…</div>';
-  var L=docs.filter(function(d){return pubOf(d,cf)});
+  
+  var now = Date.now();
+  var L=docs.filter(function(d){
+    if(!pubOf(d,cf)) return false;
+    var age = now - (d.data.uAt || 0);
+    if(cf === "redraft" && age > 30 * 24 * 60 * 60 * 1000) return false;
+    if(cf === "dynasty" && age > 60 * 24 * 60 * 60 * 1000) return false;
+    return true;
+  });
+
   if(cv!=="avg"&&!L.some(function(d){return d.id===cv}))cv="avg";
   h+='<div class="cc"><select id="cv" aria-label="Whose rankings"><option value="avg"'+(cv==="avg"?" selected":"")+'>Average of everyone ('+L.length+')</option>'+L.map(function(d){return'<option value="'+esc(d.id)+'"'+(cv===d.id?" selected":"")+'>'+esc(who(d.id))+'</option>'}).join("")+'</select></div>';
-  if(!L.length)return h+'<div class="empty">Nobody has shared a '+cf+' ranking yet. Edit a list on the '+(cf==="redraft"?"Redraft":"Dynasty")+' tab and make sure it says Shared.</div>';
+  if(!L.length)return h+'<div class="empty">Nobody has shared a '+cf+' ranking in the last '+ (cf === 'redraft' ? '30 days' : '60 days') +'. Edit a list on the '+(cf==="redraft"?"Redraft":"Dynasty")+' tab and make sure it says Shared.</div>';
   var k=0;
   if(cv==="avg"){
     var agg={};L.forEach(function(d){var r=0;d.data[cf].forEach(function(s){if(typeof s!=="string"||s==="-"||(cf==="dynasty"&&/^(K|DEF)\|/.test(s)))return;r++;var a=agg[s]||(agg[s]={s:s,sum:0,c:0,lo:r,hi:r});a.sum+=r;a.c++;if(r<a.lo)a.lo=r;if(r>a.hi)a.hi=r})});
@@ -503,7 +512,7 @@ function renderSettings(){
     +'<input id="synck" value="'+esc(uid)+'" maxlength="40" style="width:100%;margin-bottom:8px" autocomplete="off">'
     +'<label class="lbl" for="syncn">Display name</label>'
     +'<input id="syncn" value="'+esc(nm)+'" maxlength="24" style="width:100%;margin-bottom:12px" autocomplete="off">'
-    +'<button class="pri" id="synckeysave" style="width:100%;margin-bottom:10px">Save key and name</button>'
+    +'<button class="pri" id="synckeysave" style="width:100%;margin-bottom:10px">Save key and name (Uploads current list)</button>'
     +'<button class="sec" id="syncload" style="width:100%;margin-bottom:10px">Load from sync code</button>'
     +'<button class="sec" id="syncc" style="width:100%;margin-bottom:10px">Copy my sync code</button>'
     +'<button class="sec" id="syncl" style="width:100%">Copy link</button>'
@@ -849,8 +858,11 @@ document.getElementById("settings").addEventListener("click", function(e) {
     if(k.length<3){ask("Use at least 3 letters or numbers for your sync key.","OK",null);return}
     uid=k;nm=document.getElementById("syncn").value.trim();
     try{localStorage.setItem("ffr_key",uid);localStorage.setItem("ffr_name",nm)}catch(e){}
-    apiOK=null;
-    cloudSync().then(function(){renderSettings()});
+    apiOK=true;
+    push().then(function(){
+      renderSettings();
+      alert("Sync key saved. Your current rankings have been uploaded to this key.");
+    });
     return;
   }
   
