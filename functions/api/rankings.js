@@ -16,7 +16,31 @@ export async function onRequest(context) {
     return json({ error: "KV binding RANKINGS_KV is missing. Add it in Settings > Functions > KV namespace bindings." }, 500);
   }
 
+  // Normal Password Check (for viewing/saving rankings)
+  if (env.APP_PASSWORD && request.headers.get("x-app-password") !== env.APP_PASSWORD) {
+    return json({ error: "Unauthorized" }, 401);
+  }
+
   const url = new URL(request.url);
+
+  // WIPE ALL (Admin Only)
+  if (request.method === "DELETE") {
+    const adminPw = request.headers.get("x-admin-password");
+    if (!env.ADMIN_PASSWORD || adminPw !== env.ADMIN_PASSWORD) {
+      return json({ error: "Unauthorized: Admin password required for this action." }, 403);
+    }
+
+    const keep = (url.searchParams.get("keep") || "").slice(0, 64);
+    const list = await kv.list({ prefix: "ranking:", limit: 1000 });
+    
+    for (const key of list.keys) {
+      // If 'keep' is provided, don't delete that specific user. Otherwise, delete everything.
+      if (!keep || key.name !== "ranking:" + keep) {
+        await kv.delete(key.name);
+      }
+    }
+    return json({ ok: true, message: "Deleted rankings." });
+  }
 
   if (request.method === "GET") {
     const requester = (url.searchParams.get("uid") || "").slice(0, 64);
