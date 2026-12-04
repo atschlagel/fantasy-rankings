@@ -466,6 +466,7 @@ function comHTML(){
   
   var now = Date.now();
   var L=docs.filter(function(d){
+    if(d.id === 'master') return false; // hide master list from community average
     if(!pubOf(d,cf)) return false;
     var age = now - (d.data.uAt || 0);
     if(cf === "redraft" && age > 30 * 24 * 60 * 60 * 1000) return false;
@@ -519,13 +520,34 @@ function renderSettings(){
     +'</div>'
     +'<div class="tside"><p class="sub" style="margin-bottom:10px">Reset or restore your own rankings.</p>'
     +'<button class="sec" id="rest" style="width:100%;margin-bottom:8px">Restore removed players</button>'
-    +'<button class="sec" id="rst" style="width:100%">Reset my rankings</button></div></div>'
+    +'<button class="sec" id="rst" style="width:100%">Reset my rankings to Master List</button></div></div>'
     +'<div><h2>Admin Settings</h2>';
   if(isAdmin){
     h+='<div class="tside"><p class="sub" style="margin-bottom:10px">Delete all data from other users, or wipe the entire database.</p>'
       +'<button class="sec" id="syncwipe" style="color:#c0392b;border-color:#c0392b;width:100%;margin-bottom:8px">Delete Everyone Else\'s Data</button>'
       +'<button class="sec" id="wipeall" style="color:#c0392b;border-color:#c0392b;width:100%;margin-bottom:8px">Delete ALL Data</button>'
+      +'<button class="sec" id="publishmaster" style="width:100%;margin-bottom:8px">Publish to Master List</button>'
       +'<button class="sec" id="logoutadmin" style="width:100%">Log out of Admin</button></div>';
+      
+    h += '<div class="tside"><p class="sub" style="margin-bottom:10px">Delete specific user data:</p>';
+    if (docs.length === 0) {
+      h += '<p class="sub">No users found.</p>';
+    } else {
+      h += '<ul style="list-style:none; padding:0; margin:0;">';
+      var hasUsers = false;
+      docs.forEach(function(d) {
+        if (d.id === uid || d.id === 'master') return;
+        hasUsers = true;
+        var name = d.data.name || d.id;
+        h += '<li style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--line);">';
+        h += '<span style="font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:200px;">' + esc(name) + '</span>';
+        h += '<button class="sec" style="color:#c0392b; border-color:#c0392b; padding:4px 8px; font-size:12px;" data-deluser="' + esc(d.id) + '">Delete</button>';
+        h += '</li>';
+      });
+      if (!hasUsers) h += '<p class="sub">No other users found.</p>';
+      h += '</ul>';
+    }
+    h += '</div>';
   } else {
     h+='<div class="tside"><p class="sub" style="margin-bottom:10px">Enter your admin password to unlock administrative actions.</p>'
       +'<input id="adminpw" type="password" placeholder="Admin Password" style="width:100%;margin-bottom:10px" autocomplete="off">'
@@ -815,6 +837,60 @@ MK.addEventListener("change",function(e){var id=e.target.id,v=e.target.value;
 MK.addEventListener("input",function(e){if(e.target.id==="mdq"){MD.q=e.target.value.trim();mdRefresh()}});
 /* ---- cloud ---- */
 function autoRestore(){try{if(localStorage.getItem("ffr5r"))return;var sf=fmt,sp=players;["redraft","dynasty"].forEach(function(f){fmt=f;players=S[f];restoreMissing()});fmt=sf;players=sp;localStorage.setItem("ffr5r","1");saveLocal()}catch(e){}}
+function mergeTop100() {
+  if (!docs || docs.length === 0) return;
+  var addedNames = [];
+  
+  ['redraft', 'dynasty'].forEach(function(f) {
+    var top100 = new Set();
+    docs.forEach(function(d) {
+      if (d.id === 'master') return;
+      if (!d.data || !d.data[f]) return;
+      var count = 0;
+      d.data[f].forEach(function(s) {
+        if (typeof s !== 'string' || s === '-') return;
+        if (count < 100) {
+          top100.add(s);
+          count++;
+        }
+      });
+    });
+    
+    var currentKeys = new Set();
+    S[f].forEach(function(p) { if (!p.tier) currentKeys.add(p.pos + "|" + p.name); });
+    
+    var changed = false;
+    top100.forEach(function(key) {
+      if (!currentKeys.has(key)) {
+        var parts = key.split('|');
+        var pos = parts[0], name = parts[1];
+        var lastTierIndex = -1;
+        for (var i = S[f].length - 1; i >= 0; i--) {
+           if (S[f][i].tier) { lastTierIndex = i; break; }
+        }
+        var newPlayer = mk(name, pos);
+        if (lastTierIndex >= 0) S[f].splice(lastTierIndex + 1, 0, newPlayer);
+        else S[f].push(newPlayer);
+        
+        addedNames.push(name);
+        changed = true;
+      }
+    });
+    
+    if (changed) {
+      PT[f] = {}; // clear positional tiers to rebuild
+      ensurePT(f);
+      saveLocal();
+      if (fmt === f && sec === 'rank') players = S[f];
+    }
+  });
+  
+  if (addedNames.length > 0) {
+    setTimeout(function() {
+      ask("The following players were added to your list because they are in someone's top 100: " + addedNames.join(", "), "OK", null);
+    }, 500);
+  }
+}
 async function cloudPull(){
   if(apiOK===false)return;
   try{
@@ -844,6 +920,7 @@ async function cloudSync(){
       ensurePT("redraft");ensurePT("dynasty");
       saveLocal();
     }else push();
+    mergeTop100();
   }catch(e){apiOK=false;docs=[]}
 }
 function b64e(s){try{return btoa(unescape(encodeURIComponent(s))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}catch(e){return""}}
@@ -890,7 +967,52 @@ document.getElementById("settings").addEventListener("click", function(e) {
   }
   
   if(b.id === "rest"){ask("Add back any starter players you removed from your "+fmt+" list?","Add back",function(){var a=restoreMissing();normPos();save();renderSettings();if(!a)ask("Nothing to restore. Every starter player is already in your list.","OK",null)})}
-  if(b.id === "rst"){ask("Reset your "+fmt+" list to the starter tiers? Your changes will be lost.","Reset",function(){S[fmt]=build(fmt);PT[fmt]={};ensurePT(fmt);save();renderSettings()})}
+  
+  if(b.id === "rst"){
+    ask("Reset your "+fmt+" list to the Master List? Any players not in the Master List will be kept at the bottom.", "Reset", async function() {
+      try {
+        var r = await fetch(API + "?master=1", { cache: "no-store", headers: {"x-app-password": localStorage.getItem("ffr_pw")||""} });
+        if (!r.ok) throw new Error("Failed to fetch master list");
+        var master = await r.json();
+        
+        if (!master || !master[fmt]) {
+          S[fmt] = build(fmt);
+          PT[fmt] = {};
+          ensurePT(fmt);
+          save();
+          if (sec === 'rank') players = S[fmt];
+          renderSettings();
+          alert("No Master List found. Your rankings were reset to default.");
+          return;
+        }
+        
+        var currentPlayers = S[fmt].filter(p => !p.tier);
+        var masterList = fromStr(master[fmt]);
+        
+        var newList = masterList.slice();
+        var masterKeys = new Set(masterList.map(p => p.pos + "|" + p.name));
+        
+        var customPlayers = currentPlayers.filter(p => !masterKeys.has(p.pos + "|" + p.name));
+        
+        if (customPlayers.length > 0) {
+           if (newList.length > 0 && !newList[newList.length - 1].tier) {
+              newList.push({id: nid(), tier: true});
+           }
+           customPlayers.forEach(p => newList.push(p));
+        }
+        
+        S[fmt] = newList;
+        PT[fmt] = {};
+        ensurePT(fmt);
+        save();
+        if (sec === 'rank') players = S[fmt];
+        renderSettings();
+        alert("Rankings reset to Master List. Your custom players were kept.");
+      } catch(e) {
+        alert(e.message);
+      }
+    });
+  }
   
   if(b.id === "adminlogin"){
     var adminPw = document.getElementById("adminpw").value;
@@ -903,6 +1025,48 @@ document.getElementById("settings").addEventListener("click", function(e) {
   if(b.id === "logoutadmin"){
     isAdmin=false; try{localStorage.removeItem("ffr_admin")}catch(e){}
     renderSettings();
+    return;
+  }
+  
+  if(b.id === "publishmaster"){
+    var adminPw = prompt("Enter your Admin Password to publish your current rankings as the Master List:");
+    if (!adminPw) return;
+    fetch(API + "?master=1", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-app-password": localStorage.getItem("ffr_pw") || "",
+        "x-admin-password": adminPw
+      },
+      body: JSON.stringify({ redraft: toStr(S.redraft), dynasty: toStr(S.dynasty) })
+    }).then(r => {
+      if (r.ok) alert("Master List updated successfully.");
+      else alert("Failed to update Master List. Check your Admin Password.");
+    });
+    return;
+  }
+  
+  var delBtn = e.target.closest("[data-deluser]");
+  if (delBtn) {
+    var targetId = delBtn.getAttribute("data-deluser");
+    if (!confirm("Are you sure you want to delete " + targetId + "'s rankings?")) return;
+    var adminPw = prompt("Enter your Admin Password:");
+    if (!adminPw) return;
+    fetch(API + "?uid=" + encodeURIComponent(targetId), {
+      method: "DELETE",
+      headers: {
+        "x-app-password": localStorage.getItem("ffr_pw") || "",
+        "x-admin-password": adminPw
+      }
+    }).then(r => {
+      if (r.ok) {
+        alert("User deleted.");
+        docs = docs.filter(x => x.id !== targetId);
+        renderSettings();
+      } else {
+        alert("Failed to delete. Check Admin Password.");
+      }
+    });
     return;
   }
   
