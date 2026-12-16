@@ -109,6 +109,15 @@ textarea{width:100%;height:200px;margin-top:10px;font:14px/1.4 ui-monospace,Menl
 .addt{display:block;width:100%;margin:6px 0 8px;padding:8px;border:1px dashed var(--accent);background:transparent;color:var(--accent);border-radius:8px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .syncbox textarea{height:110px}
 .syncbox .lbl{display:block;font-weight:400;font-size:13px;color:var(--mute);margin:10px 0 5px}
+/* ---- Start/Sit ---- */
+.ssnote{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:13px;color:var(--mute)}
+.ss-cmp{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.ss-cmp-slot{flex:1;min-width:140px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px}
+.ss-cmp-in{width:100%;font-size:14px}
+.ss-cmp-slot .row{margin-bottom:0;margin-top:6px}
+.ss-cmp-slot .res{margin-top:4px}
+.ssbadge{display:inline-block;font:700 11px/1 system-ui;padding:3px 6px;border-radius:6px;color:#fff;margin-left:6px;vertical-align:middle}
+.ss-total{margin-top:10px;font-weight:700}
 </style>
 </head>
 <body>
@@ -119,6 +128,7 @@ textarea{width:100%;height:200px;margin-top:10px;font:14px/1.4 ui-monospace,Menl
   <div id="pubbar"></div>
   <div id="list"></div>
   <div id="trade" hidden></div>
+  <div id="ss" hidden></div>
   <div id="mock" hidden></div>
   <div id="settings" hidden></div>
   <div id="mine">
@@ -142,6 +152,7 @@ textarea{width:100%;height:200px;margin-top:10px;font:14px/1.4 ui-monospace,Menl
 <nav class="nav" id="nav">
   <button data-s="rank" aria-pressed="true"><span>☰</span>Rankings</button>
   <button data-s="trade" aria-pressed="false"><span>⇄</span>Trade</button>
+  <button data-s="ss" aria-pressed="false"><span>⇅</span>Start/Sit</button>
   <button data-s="mock" aria-pressed="false"><span>▶</span>Mock Drafts</button>
   <button data-s="settings" aria-pressed="false"><span>⚙</span>Settings</button>
 </nav>
@@ -503,7 +514,7 @@ function pubHTML(){
 }
 function renderSettings(){
   var G=function(i){return document.getElementById(i)},trd=sec==="settings";
-  G("tbar").hidden=true;G("srchw").hidden=true;G("mine").hidden=true;G("list").hidden=true;G("trade").hidden=true;G("mock").hidden=true;
+  G("tbar").hidden=true;G("srchw").hidden=true;G("mine").hidden=true;G("list").hidden=true;G("trade").hidden=true;G("ss").hidden=true;G("mock").hidden=true;
   G("settings").hidden=!trd;
   if(!trd)return;
   var h='<div style="margin-bottom:24px"><h2>General Settings</h2>'
@@ -556,18 +567,18 @@ function renderSettings(){
   G("settings").innerHTML=h+'</div>';
 }
 function render(){
-  var G=function(i){return document.getElementById(i)},rk=sec==="rank",com=rk&&fmt==="community",trd=sec==="trade",mkd=sec==="mock",st=sec==="settings";
+  var G=function(i){return document.getElementById(i)},rk=sec==="rank",com=rk&&fmt==="community",trd=sec==="trade",ssv=sec==="ss",mkd=sec==="mock",st=sec==="settings";
   if(rk&&!com)players=S[fmt];
   topbar();
-  G("tbar").hidden=!rk;G("srchw").hidden=!rk||com;G("mine").hidden=!rk||com;G("list").hidden=!rk;G("trade").hidden=!trd;G("mock").hidden=!mkd;G("settings").hidden=!st;
+  G("tbar").hidden=!rk;G("srchw").hidden=!rk||com;G("mine").hidden=!rk||com;G("list").hidden=!rk;G("trade").hidden=!trd;G("ss").hidden=!ssv;G("mock").hidden=!mkd;G("settings").hidden=!st;
   var ps=G("ps");if(ps&&ps.options){[].forEach.call(ps.options,function(o){var bad=fmt==="dynasty"&&(o.value==="K"||o.value==="DEF");o.hidden=bad;o.disabled=bad});if(fmt==="dynasty"&&(ps.value==="K"||ps.value==="DEF"))ps.value="WR"}
-  G("ttl").textContent=rk?"Rankings":trd?"Trade Calculator":mkd?"Mock Drafts":"Settings";
-  G("sub").textContent=trd?"Compare both sides of a trade using values from your rankings or the community average.":mkd?"Practice a redraft, dynasty startup, or rookie draft against computer teams that draft from your rankings.":com?"See the average ranking, or look at one person’s list.":st?"Manage your sync data and app settings.":"Drag ☰ or tap ▲ ▼ to reorder. Press and hold a player’s name to remove them. Use Edit tiers to move or add dividers. Positional tiers are separate from your overall tiers.";
+  G("ttl").textContent=rk?"Rankings":trd?"Trade Calculator":ssv?"Start/Sit":mkd?"Mock Drafts":"Settings";
+  G("sub").textContent=trd?"Compare both sides of a trade using values from your rankings or the community average.":ssv?"Start/sit projections using PPR scoring, 4-point passing TDs, and 0.5 TE premium.":mkd?"Practice a redraft, dynasty startup, or rookie draft against computer teams that draft from your rankings.":com?"See the average ranking, or look at one person’s list.":st?"Manage your sync data and app settings.":"Drag ☰ or tap ▲ ▼ to reorder. Press and hold a player’s name to remove them. Use Edit tiers to move or add dividers. Positional tiers are separate from your overall tiers.";
   [].forEach.call(G("nav").children,function(b){b.setAttribute("aria-pressed",String(b.getAttribute("data-s")===sec))});
   G("pubbar").innerHTML=(rk&&!com)?pubHTML():"";
   G("list").className=q?"searching":"";
   G("list").innerHTML=rk?(com?comHTML():mineHTML()):"";
-  if(trd)tradeRender();if(mkd)mockRender();if(st)renderSettings();
+  if(trd)tradeRender();if(ssv)ssRender();if(mkd)mockRender();if(st)renderSettings();
 }
 function swap(a,b){var t=players[a];players[a]=players[b];players[b]=t}
 document.getElementById("fmt").onclick=function(e){var b=e.target.closest("button");if(!b)return;
@@ -835,6 +846,335 @@ MK.addEventListener("click",function(e){var b=e.target.closest("button");if(!b||
 MK.addEventListener("change",function(e){var id=e.target.id,v=e.target.value;
   if(id==="mdT"){MD.teams=+v;if(MD.slot>MD.teams)MD.slot=1}else if(id==="mdR")MD.rounds=+v;else if(id==="mdS")MD.slot=+v;else if(id==="mdO")MD.ord=v;else if(id==="mdV")MD.vary=+v;else if(id==="mdF")MD.flex=+v;else return;mockRender()});
 MK.addEventListener("input",function(e){if(e.target.id==="mdq"){MD.q=e.target.value.trim();mdRefresh()}});
+/* ---- Start/Sit (auto-updating via Sleeper + The Odds API) ---- */
+var SS={tab:"QB",myTeam:[],compare:[null,null,null],mw:100,bw:100,data:null,loading:false,error:null};
+(function(){try{var o=JSON.parse(localStorage.getItem("ffr_ss")||"{}");
+  if(Array.isArray(o.myTeam))SS.myTeam=o.myTeam.slice(0,100);
+  if(Array.isArray(o.compare))SS.compare=[o.compare[0]||null,o.compare[1]||null,o.compare[2]||null];
+  if(typeof o.mw==="number")SS.mw=o.mw;
+  if(typeof o.bw==="number")SS.bw=o.bw;
+}catch(e){}})();
+function ssSave(){try{localStorage.setItem("ffr_ss",JSON.stringify({myTeam:SS.myTeam,compare:SS.compare,mw:SS.mw,bw:SS.bw}))}catch(e){}}
+
+var SLEEPER="https://api.sleeper.app/v1";
+function ssCacheGet(k,ttl){try{var o=JSON.parse(localStorage.getItem("ffr_ssc_"+k)||"null");if(!o||!o.t||Date.now()-o.t>ttl)return null;return o.v}catch(e){return null}}
+function ssCacheSet(k,v){try{localStorage.setItem("ffr_ssc_"+k,JSON.stringify({t:Date.now(),v:v}))}catch(e){}}
+function ssNorm(s){return String(s).toLowerCase().replace(/[''`.]/g,"").replace(/\b(jr|sr|ii|iii|iv|v)\b/g,"").replace(/\s+/g," ").trim()}
+
+/* --- odds helpers --- */
+var SS_ABBR={"arizona cardinals":"ARI","atlanta falcons":"ATL","baltimore ravens":"BAL","buffalo bills":"BUF","carolina panthers":"CAR","chicago bears":"CHI","cincinnati bengals":"CIN","cleveland browns":"CLE","dallas cowboys":"DAL","denver broncos":"DEN","detroit lions":"DET","green bay packers":"GB","houston texans":"HOU","indianapolis colts":"IND","jacksonville jaguars":"JAX","kansas city chiefs":"KC","las vegas raiders":"LV","los angeles chargers":"LAC","los angeles rams":"LAR","miami dolphins":"MIA","minnesota vikings":"MIN","new england patriots":"NE","new orleans saints":"NO","new york giants":"NYG","new york jets":"NYJ","philadelphia eagles":"PHI","pittsburgh steelers":"PIT","san francisco 49ers":"SF","seattle seahawks":"SEA","tampa bay buccaneers":"TB","tennessee titans":"TEN","washington commanders":"WAS"};
+function ssAbbr(name){var k=String(name||"").toLowerCase().trim();if(SS_ABBR[k])return SS_ABBR[k];var last=k.split(/\s+/).pop();for(var f in SS_ABBR){if(f.split(/\s+/).pop()===last)return SS_ABBR[f]}return null}
+function ssOddsKey(){return localStorage.getItem("ffr_odds_key")||""}
+function ssSetOddsKey(k){if(k)localStorage.setItem("ffr_odds_key",k);else localStorage.removeItem("ffr_odds_key")}
+
+async function ssFetchOdds(season,week,weekMatchups){
+  var key=ssOddsKey();if(!key)return null;
+  var ck="odds_"+season+"_"+week+"_"+new Date().toISOString().slice(0,10)+"_"+key.slice(0,8);
+  var c=ssCacheGet(ck,3*60*60*1000);if(c)return c;
+  var u="https://api.the-odds-api.com/v4/sports/americanfootball_nfl/odds/?apiKey="+encodeURIComponent(key)+"&regions=us&markets=spreads,totals&oddsFormat=american";
+  var r=await fetch(u,{cache:"no-store"});
+  if(!r.ok)throw new Error("odds HTTP "+r.status);
+  var arr=await r.json(),out={},left=r.headers.get("x-requests-remaining");
+  arr.forEach(function(ev){
+    var h=ssAbbr(ev.home_team),a=ssAbbr(ev.away_team);if(!h||!a)return;
+    if(weekMatchups.indexOf(h+"|"+a)<0&&weekMatchups.indexOf(a+"|"+h)<0)return;
+    var bms=ev.bookmakers||[];
+    var bm=bms.filter(function(b){return b.key==="draftkings"})[0]||bms.filter(function(b){return b.key==="fanduel"})[0]||bms[0];
+    if(!bm)return;
+    var mks=bm.markets||[];
+    var sp=mks.filter(function(m){return m.key==="spreads"})[0],to=mks.filter(function(m){return m.key==="totals"})[0];
+    if(!sp||!to)return;
+    var total=null,spreadH=null;
+    (to.outcomes||[]).forEach(function(o){if(total==null)total=+o.point});
+    (sp.outcomes||[]).forEach(function(o){if(ssAbbr(o.name)===h)spreadH=+o.point});
+    if(total==null||spreadH==null||!isFinite(total)||!isFinite(spreadH))return;
+    var impH=total/2-spreadH/2,impA=total-impH;
+    out[h]={opp:a,total:impH,spread:spreadH,book:bm.title||bm.key};
+    out[a]={opp:h,total:impA,spread:-spreadH,book:bm.title||bm.key};
+  });
+  if(left!=null)out._remaining=left;
+  ssCacheSet(ck,out);return out;
+}
+
+/* --- Sleeper fetchers --- */
+async function ssFetchPlayers(){
+  var c=ssCacheGet("players",24*60*60*1000);if(c)return c;
+  var r=await fetch(SLEEPER+"/players/nfl",{cache:"no-store"});if(!r.ok)throw new Error("players");
+  var all=await r.json(),byName={},byId={};
+  Object.keys(all).forEach(function(id){var p=all[id];if(!p||!p.full_name||!p.team||!p.position)return;var n=ssNorm(p.full_name);if(!byName[n])byName[n]=id;byId[id]={team:p.team,pos:p.position,injury:p.injury_status||""}});
+  var res={byName:byName,byId:byId};ssCacheSet("players",res);return res;
+}
+async function ssFetchSchedule(season){
+  var c=ssCacheGet("sched_"+season,7*24*60*60*1000);if(c)return c;
+  var r=await fetch(SLEEPER+"/schedule/nfl/regular/"+season);if(!r.ok)throw new Error("schedule");
+  var s=await r.json();ssCacheSet("sched_"+season,s);return s;
+}
+async function ssFetchStats(season,week){
+  var k="stats_"+season+"_"+week,c=ssCacheGet(k,365*24*60*60*1000);if(c)return c;
+  var r=await fetch(SLEEPER+"/stats/nfl/regular/"+season+"/"+week);if(!r.ok)throw new Error("stats w"+week);
+  var s=await r.json();ssCacheSet(k,s);return s;
+}
+async function ssFetchProj(season,week){
+  var k="proj_"+season+"_"+week,c=ssCacheGet(k,60*60*1000);if(c)return c;
+  var r=await fetch(SLEEPER+"/projections/nfl/regular/"+season+"/"+week);if(!r.ok)throw new Error("proj");
+  var s=await r.json();ssCacheSet(k,s);return s;
+}
+function ssWeekGames(schedule,week){
+  if(!Array.isArray(schedule))return[];
+  if(schedule.length&&schedule[0]&&schedule[0].week!==undefined)return schedule.filter(function(g){return g.week===week});
+  if(schedule[week-1]&&Array.isArray(schedule[week-1]))return schedule[week-1];
+  if(schedule[week]&&Array.isArray(schedule[week]))return schedule[week];
+  return[];
+}
+
+/* --- scoring: PPR, 4-pt passing TD, 0.5 TE premium --- */
+function ssPts(st,pos){
+  if(!st)return 0;
+  if(pos==="K"||pos==="DEF")return +st.pts_ppr||0;
+  var p=0;
+  p+=(st.pass_yd||0)*0.04;p+=(st.pass_td||0)*4;p-=(st.pass_int||0)*2;
+  p+=(st.rush_yd||0)*0.1;p+=(st.rush_td||0)*6;
+  p+=(st.rec||0)*1;p+=(st.rec_yd||0)*0.1;p+=(st.rec_td||0)*6;
+  p-=(st.fum||0)*2;
+  if(pos==="TE")p+=(st.rec||0)*0.5;
+  return p;
+}
+function ssDefRanks(players,schedule,stats){
+  var allowed={};
+  Object.keys(stats).forEach(function(w){
+    var ws=stats[w],wg=ssWeekGames(schedule,+w),opp={};
+    wg.forEach(function(g){if(g.home&&g.away){opp[g.home]=g.away;opp[g.away]=g.home}});
+    Object.keys(ws).forEach(function(pid){
+      var m=players.byId[pid];if(!m||!m.team||!m.pos)return;
+      if(["QB","RB","WR","TE"].indexOf(m.pos)<0)return;
+      var o=opp[m.team];if(!o)return;
+      var pts=ssPts(ws[pid],m.pos);
+      if(!allowed[o])allowed[o]={};
+      if(!allowed[o][m.pos])allowed[o][m.pos]={total:0,weeks:0};
+      allowed[o][m.pos].total+=pts;allowed[o][m.pos].weeks++;
+    });
+  });
+  var ranks={};
+  ["QB","RB","WR","TE"].forEach(function(pos){
+    var teams=Object.keys(allowed).filter(function(t){return allowed[t][pos]&&allowed[t][pos].weeks>0});
+    teams.sort(function(a,b){return (allowed[a][pos].total/allowed[a][pos].weeks)-(allowed[b][pos].total/allowed[b][pos].weeks)});
+    teams.forEach(function(t,i){if(!ranks[t])ranks[t]={};ranks[t][pos]=i+1});
+  });
+  return ranks;
+}
+function ssTeamTotals(players,proj){
+  var t={};
+  Object.keys(proj).forEach(function(pid){
+    var m=players.byId[pid];if(!m||!m.team)return;
+    if(["QB","RB","WR","TE"].indexOf(m.pos)<0)return;
+    var pp=proj[pid]||{};
+    var pts=ssPts(pp,m.pos)||pp.pts_ppr||0;
+    t[m.team]=(t[m.team]||0)+pts;
+  });
+  return t;
+}
+function ssRating(pid,pos,statsByWeek,proj){
+  var weeks=Object.keys(statsByWeek).map(Number).sort(function(a,b){return b-a}),pts=[];
+  for(var i=0;i<weeks.length&&pts.length<4;i++){
+    var s=statsByWeek[weeks[i]][pid];
+    if(s)pts.push(ssPts(s,pos));
+  }
+  if(pts.length>=2)return pts.reduce(function(a,b){return a+b},0)/pts.length;
+  var pp=proj[pid]||{};
+  return ssPts(pp,pos)||pp.pts_ppr||0;
+}
+function ssPool(){
+  var seen={},pool=[];
+  function add(p){if(p.tier)return;var k=p.pos+"|"+p.name;if(seen[k])return;seen[k]=1;pool.push({key:k,name:p.name,pos:p.pos})}
+  (S.redraft||[]).forEach(add);(S.dynasty||[]).forEach(add);
+  return pool;
+}
+function ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds){
+  var pool=ssPool(),opp={};
+  var wg=ssWeekGames(schedule,week);
+  wg.forEach(function(g){if(g.home&&g.away){opp[g.home]=g.away;opp[g.away]=g.home}});
+  var out=[];
+  pool.forEach(function(p){
+    var pid=players.byName[ssNorm(p.name)];if(!pid)return;
+    var m=players.byId[pid];if(!m)return;
+    var rating=ssRating(pid,m.pos,stats,proj);
+    var myOpp=opp[m.team],defRank=16.5;
+    if(myOpp&&defRanks[myOpp]&&defRanks[myOpp][m.pos])defRank=defRanks[myOpp][m.pos];
+    var teamTotal=teamTotals[m.team]||22,line=null,book=null;
+    if(odds&&odds[m.team]){teamTotal=odds[m.team].total;myOpp=odds[m.team].opp;line=odds[m.team].spread;book=odds[m.team].book}
+    out.push({key:p.key,name:p.name,pos:p.pos,team:m.team,opp:myOpp,rating:rating,defRank:defRank,teamTotal:teamTotal,line:line,book:book,injury:m.injury});
+  });
+  return out;
+}
+
+/* --- refresh --- */
+async function ssRefresh(){
+  if(SS.loading)return;
+  SS.loading=true;SS.error=null;ssRender();
+  try{
+    var state=await fetch(SLEEPER+"/state/nfl",{cache:"no-store"}).then(function(r){return r.json()});
+    var season=state.season,week=state.week;
+    var players=await ssFetchPlayers();
+    var schedule=await ssFetchSchedule(season);
+    var proj=await ssFetchProj(season,week);
+    var statsPromises=[];
+    for(var w=1;w<week;w++)statsPromises.push(ssFetchStats(season,w));
+    var statsArr=await Promise.all(statsPromises);
+    var stats={};statsArr.forEach(function(s,i){stats[i+1]=s});
+    var defRanks=ssDefRanks(players,schedule,stats);
+    var teamTotals=ssTeamTotals(players,proj);
+    var weekMatchups=[];
+    ssWeekGames(schedule,week).forEach(function(g){if(g.home&&g.away)weekMatchups.push(g.home+"|"+g.away)});
+    SS.data={season:season,week:week,projections:[],odds:null,oddsLeft:null,oddsError:null};
+    var odds=null;
+    if(ssOddsKey()){
+      try{odds=await ssFetchOdds(season,week,weekMatchups);if(odds&&odds._remaining!=null)SS.data.oddsLeft=odds._remaining}
+      catch(e){SS.data.oddsError=String(e.message||e)}
+    }
+    SS.data.odds=odds;
+    SS.data.projections=ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds);
+  }catch(e){SS.error=String(e.message||e)}
+  SS.loading=false;ssRender();
+}
+
+/* --- scoring & labels --- */
+function ssScore(p){
+  var mMult=1+(p.defRank-16.5)/15.5*0.12*(SS.mw/100);
+  var bMult=1+(p.teamTotal-22)*0.015*(SS.bw/100);
+  return p.rating*mMult*bMult;
+}
+function ssLabel(pos,s){
+  var t={QB:[17,13],RB:[14,10],WR:[14,10],TE:[11,7],K:[8,6],DEF:[8,6]}[pos]||[14,10];
+  if(s>=t[0])return{t:"Start",c:"var(--accent)"};
+  if(s>=t[1])return{t:"Flex",c:"var(--WR)"};
+  return{t:"Sit",c:"var(--mute)"};
+}
+
+/* --- render --- */
+function ssListHTML(){
+  if(SS.tab==="Compare")return ssCompareHTML();
+  if(SS.tab==="My Team")return ssMyTeamHTML();
+  return ssPosHTML(SS.tab);
+}
+function ssRender(){
+  var el=document.getElementById("ss");if(!el)return;
+  if(SS.loading&&!SS.data){el.innerHTML='<div class="empty">Loading Start/Sit data…</div>';return}
+  if(SS.error&&!SS.data){el.innerHTML='<div class="empty">Could not load data: '+esc(SS.error)+'<br><button class="sec" id="ssretry" style="margin-top:8px">Retry</button></div>';return}
+  if(!SS.data){el.innerHTML='<div class="empty">Loading Start/Sit data…</div>';ssRefresh();return}
+  var tabs=["QB","RB","WR","TE","FLEX","K","DEF","My Team","Compare"],h="";
+  var ok=ssOddsKey(),ost;
+  if(!ok)ost='Betting lines: projection-derived. <button class="sec" id="ssoddsbtn" style="padding:4px 8px;font-size:12px">Add odds key</button>';
+  else if(SS.data.oddsError)ost='Betting lines: error ('+esc(SS.data.oddsError)+'). <button class="sec" id="ssoddsclr" style="padding:4px 8px;font-size:12px">Remove key</button>';
+  else ost='Betting lines: live'+(SS.data.oddsLeft!=null?' · '+esc(String(SS.data.oddsLeft))+' requests left':'')+' · <button class="sec" id="ssoddsclr" style="padding:4px 8px;font-size:12px">Remove key</button>';
+  ost+=' <button class="sec" id="ssrefresh" style="padding:4px 8px;font-size:12px">Refresh</button>';
+  var refreshing=SS.loading?' · Refreshing…':'';
+  h+='<div class="ssnote">PPR + 4-pt passing TD + 0.5 TE premium. Auto-updated from Sleeper · Season '+esc(String(SS.data.season))+' · Week '+esc(String(SS.data.week))+refreshing+'<br>'+ost+'</div>';
+  h+='<div class="tabs">'+tabs.map(function(t){return'<button class="tab" data-sstab="'+t+'" aria-pressed="'+(SS.tab===t)+'">'+t+'</button>'}).join("")+'</div>';
+  h+='<div class="tside"><div class="mrow"><label>Matchup weight</label><input type="range" id="ssmw" min="0" max="200" value="'+SS.mw+'" style="flex:1"><span id="ssmwv" style="min-width:46px;text-align:right">'+SS.mw+'%</span></div>';
+  h+='<div class="mrow"><label>Betting line weight</label><input type="range" id="ssbw" min="0" max="200" value="'+SS.bw+'" style="flex:1"><span id="ssbwv" style="min-width:46px;text-align:right">'+SS.bw+'%</span></div></div>';
+  h+='<div id="sslistcontent">'+ssListHTML()+'</div>';
+  el.innerHTML=h;
+}
+function ssUpdateList(){var c=document.getElementById("sslistcontent");if(c)c.innerHTML=ssListHTML()}
+
+function ssPosHTML(pos){
+  var pool=SS.data.projections;
+  var list=pool.filter(function(p){return pos==="FLEX"?["RB","WR","TE"].indexOf(p.pos)>=0:p.pos===pos});
+  list.forEach(function(p){p.score=ssScore(p)});
+  list.sort(function(a,b){return b.score-a.score});
+  if(!list.length)return'<div class="empty">No '+pos+' players in your lists yet.</div>';
+  return list.map(function(p,i){
+    var mine=SS.myTeam.indexOf(p.key)>=0,lbl=ssLabel(p.pos,p.score);
+    return'<div class="row" style="--c:var(--'+p.pos+')"><div class="rk">'+(i+1)+'</div>'
+      +'<div class="nm"><b>'+esc(p.name)+'</b><span>'+p.pos+' · '+esc(p.team||"?")+(p.opp?' vs '+esc(p.opp):'')+' · Def #'+Math.round(p.defRank)+' vs '+p.pos+(p.line!=null?' · '+(p.line>0?'+':'')+p.line:'')+(mine?' · My Team':'')+'</span>'
+      +'<i>'+p.score.toFixed(1)+' pts'+(p.teamTotal?' · TT '+p.teamTotal.toFixed(1):'')+(p.injury?' · '+esc(p.injury):'')+'</i></div>'
+      +'<div class="btns"><span class="ssbadge" style="background:'+lbl.c+'">'+lbl.t+'</span>'
+      +'<button class="ic" data-ssadd="'+esc(p.key)+'" aria-label="Toggle My Team">'+(mine?'✓':'+')+'</button></div></div>';
+  }).join("");
+}
+function ssMyTeamHTML(){
+  var pool=SS.data.projections;
+  var team=SS.myTeam.map(function(k){return pool.filter(function(p){return p.key===k})[0]}).filter(function(p){return p});
+  if(!team.length)return'<div class="empty">No players on your team. Go to a position tab and tap + to add players.</div>';
+  team.forEach(function(p){p.score=ssScore(p)});
+  var total=0,h="";
+  ["QB","RB","WR","TE","K","DEF"].forEach(function(pos){
+    var g=team.filter(function(p){return p.pos===pos});if(!g.length)return;
+    g.sort(function(a,b){return b.score-a.score});
+    h+='<div class="th"><span>'+pos+'</span><i class="ln"></i></div>';
+    h+=g.map(function(p){
+      var lbl=ssLabel(p.pos,p.score);total+=p.score;
+      return'<div class="row" style="--c:var(--'+p.pos+')"><div class="nm"><b>'+esc(p.name)+'</b><span>'+p.pos+' · '+esc(p.team||"?")+(p.opp?' vs '+esc(p.opp):'')+'</span><i>'+p.score.toFixed(1)+' pts</i></div>'
+        +'<div class="btns"><span class="ssbadge" style="background:'+lbl.c+'">'+lbl.t+'</span>'
+        +'<button class="ic" data-ssrem="'+esc(p.key)+'" aria-label="Remove">✕</button></div></div>';
+    }).join("");
+  });
+  h+='<div class="ss-total">Roster total: '+total.toFixed(1)+' pts</div>';
+  h+='<button class="sec" id="ssclear" style="width:100%;margin-top:8px">Clear My Team</button>';
+  return h;
+}
+function ssCompareHTML(){
+  var pool=SS.data.projections,h='<div class="ssnote">Compare up to three players from any position.</div><div class="ss-cmp">';
+  for(var i=0;i<3;i++){
+    var k=SS.compare[i],pl=k?pool.filter(function(p){return p.key===k})[0]:null;
+    h+='<div class="ss-cmp-slot">';
+    if(pl){pl.score=ssScore(pl);var lbl=ssLabel(pl.pos,pl.score);
+      h+='<div class="row" style="--c:var(--'+pl.pos+')"><div class="nm"><b>'+esc(pl.name)+'</b><span>'+pl.pos+' · '+esc(pl.team||"?")+'</span><i>'+pl.score.toFixed(1)+' pts</i></div>'
+        +'<span class="ssbadge" style="background:'+lbl.c+'">'+lbl.t+'</span>'
+        +'<button class="ic" data-sscmpdel="'+i+'" aria-label="Remove">✕</button></div>';
+    }else{
+      h+='<input class="ss-cmp-in" id="sscmp'+i+'" placeholder="Search player..." autocomplete="off"><div id="ssres'+i+'"></div>';
+    }
+    h+='</div>';
+  }
+  h+='</div>';
+  var filled=SS.compare.filter(function(k){return k}).length;
+  if(filled>=2){
+    var ps=SS.compare.map(function(k){return k?pool.filter(function(p){return p.key===k})[0]:null}).filter(function(p){return p});
+    ps.forEach(function(p){p.score=ssScore(p)});
+    ps.sort(function(a,b){return b.score-a.score});
+    h+='<div class="verdict"><b>Best start: '+esc(ps[0].name)+'</b> ('+ps[0].score.toFixed(1)+' pts)';
+    if(ps.length>1)h+='<br>Next: '+esc(ps[1].name)+' ('+ps[1].score.toFixed(1)+' pts, '+(ps[0].score-ps[1].score).toFixed(1)+' behind)';
+    if(ps.length>2)h+='<br>Third: '+esc(ps[2].name)+' ('+ps[2].score.toFixed(1)+' pts)';
+    h+='</div>';
+  }
+  return h;
+}
+
+/* --- events --- */
+document.getElementById("ss").addEventListener("click",function(e){
+  var b=e.target.closest("button");if(!b)return;
+  if(b.id==="ssretry"){ssRefresh();return}
+  if(b.id==="ssoddsbtn"){var k=prompt("Paste your free The Odds API key from the-odds-api.com:");if(k){ssSetOddsKey(k.trim());SS.data=null;ssRefresh()}return}
+  if(b.id==="ssoddsclr"){ssSetOddsKey("");SS.data=null;ssRefresh();return}
+  if(b.id==="ssrefresh"){
+    try{Object.keys(localStorage).forEach(function(k){if(k.indexOf("ffr_ssc_odds_")===0||k.indexOf("ffr_ssc_proj_")===0)localStorage.removeItem(k)})}catch(e){}
+    SS.data=null;SS.error=null;ssRefresh();return
+  }
+  if(b.id==="ssclear"){SS.myTeam=[];ssSave();ssRender();return}
+  var tab=b.getAttribute("data-sstab");
+  if(tab){SS.tab=tab;ssRender();return}
+  var add=b.getAttribute("data-ssadd");
+  if(add){var i=SS.myTeam.indexOf(add);if(i>=0)SS.myTeam.splice(i,1);else SS.myTeam.push(add);ssSave();ssUpdateList();return}
+  var rem=b.getAttribute("data-ssrem");
+  if(rem){var j=SS.myTeam.indexOf(rem);if(j>=0)SS.myTeam.splice(j,1);ssSave();ssRender();return}
+  var cd=b.getAttribute("data-sscmpdel");
+  if(cd){SS.compare[+cd]=null;ssSave();ssRender();return}
+  var cp=b.getAttribute("data-sscmppick");
+  if(cp){var parts=cp.split("::");SS.compare[+parts[0]]=parts[1];ssSave();ssRender();return}
+});
+document.getElementById("ss").addEventListener("input",function(e){
+  if(e.target.id==="ssmw"){SS.mw=+e.target.value;var v=document.getElementById("ssmwv");if(v)v.textContent=SS.mw+"%";ssUpdateList();ssSave();return}
+  if(e.target.id==="ssbw"){SS.bw=+e.target.value;var v2=document.getElementById("ssbwv");if(v2)v2.textContent=SS.bw+"%";ssUpdateList();ssSave();return}
+  var id=e.target.id;if(!/^sscmp\d$/.test(id))return;
+  var slot=+id.replace("sscmp",""),q=e.target.value.trim().toLowerCase(),res=document.getElementById("ssres"+slot);
+  if(!res)return;
+  if(!q){res.innerHTML="";return}
+  var matches=SS.data.projections.filter(function(p){return p.name.toLowerCase().indexOf(q)>=0}).slice(0,8);
+  res.innerHTML=matches.map(function(p){
+    return'<button class="res" data-sscmppick="'+slot+'::'+esc(p.key)+'" style="--c:var(--'+p.pos+')"><b>'+esc(p.name)+'</b><i>'+p.pos+' · '+esc(p.team||"?")+'</i></button>';
+  }).join("")||'<div class="emp">No match.</div>';
+});
 /* ---- cloud ---- */
 function autoRestore(){try{if(localStorage.getItem("ffr5r"))return;var sf=fmt,sp=players;["redraft","dynasty"].forEach(function(f){fmt=f;players=S[f];restoreMissing()});fmt=sf;players=sp;localStorage.setItem("ffr5r","1");saveLocal()}catch(e){}}
 function mergeTop100() {
@@ -928,7 +1268,7 @@ function b64d(s){try{s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+
 function syncCode(){return"FFR3"+b64e(JSON.stringify({u:Date.now(),r:toStr(S.redraft),d:toStr(S.dynasty),t:PT}))}
 function readCode(c){c=String(c||"").trim();var k=c.indexOf("FFR3");if(k>=0)c=c.slice(k+4);if(!c)return null;var o=null;try{o=JSON.parse(b64d(c))}catch(e){return null}if(!o||(!Array.isArray(o.r)&&!Array.isArray(o.d)))return null;return o}
 document.getElementById("settings").addEventListener("click", function(e) {
-  var b = e.target.closest("button"); if(!b) return;
+  var b = e.target.closest("button"); if (!b) return;
   
   if(b.id === "synckeysave"){
     var k=document.getElementById("synck").value.trim().toLowerCase().replace(/[^a-z0-9\-_]/g,"");
