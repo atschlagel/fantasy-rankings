@@ -309,7 +309,6 @@ function nb(i,d){if(filter==="ALL"){var j=i+d;return j<0||j>=players.length?-1:j
 function ib(a,id,l,dis){return'<button class="ic" data-a="'+a+'" data-id="'+id+'" aria-label="'+l+'"'+(dis?" disabled":"")+'>'+({top:"\u2912",up:"\u25b2",tup:"\u25b2",down:"\u25bc",tdown:"\u25bc",tdel:"\u2715"}[a]||"")+'</button>'}
 function ibP(a,si,l,dis){return'<button class="ic" data-a="'+a+'" data-si="'+si+'" aria-label="'+l+'"'+(dis?" disabled":"")+'>'+({pup:"\u25b2",pdown:"\u25bc",pdel:"\u2715"}[a]||"")+'</button>'}
 function hdr(x,extra,id){return'<div class="th"'+(id?' data-id="'+id+'"':"")+'><span>Tier '+x+'</span><i class="ln"></i>'+(extra||"")+'</div>'}
-/* ---- positional tiers: stored per player, so moving one player never demotes another ---- */
 function keyOf(p){return p.pos+"|"+p.name}
 function ptOf(f,pos){var o=PT[f]||(PT[f]={}),x=o[pos];
   if(!x||typeof x!=="object")x=o[pos]={};
@@ -477,7 +476,7 @@ function comHTML(){
   
   var now = Date.now();
   var L=docs.filter(function(d){
-    if(d.id === 'master') return false; // hide master list from community average
+    if(d.id === 'master') return false;
     if(!pubOf(d,cf)) return false;
     var age = now - (d.data.uAt || 0);
     if(cf === "redraft" && age > 30 * 24 * 60 * 60 * 1000) return false;
@@ -899,24 +898,44 @@ async function ssFetchOdds(season,week,weekMatchups){
 /* --- Sleeper fetchers --- */
 async function ssFetchPlayers(){
   var c=ssCacheGet("players",24*60*60*1000);if(c)return c;
-  var r=await fetch(SLEEPER+"/players/nfl",{cache:"no-store"});if(!r.ok)throw new Error("players");
+  var r=await fetch(SLEEPER+"/players/nfl",{cache:"no-store"});if(!r.ok)throw new Error("players HTTP "+r.status);
   var all=await r.json(),byName={},byId={};
   Object.keys(all).forEach(function(id){var p=all[id];if(!p||!p.full_name||!p.team||!p.position)return;var n=ssNorm(p.full_name);if(!byName[n])byName[n]=id;byId[id]={team:p.team,pos:p.position,injury:p.injury_status||""}});
   var res={byName:byName,byId:byId};ssCacheSet("players",res);return res;
 }
 async function ssFetchSchedule(season){
-  var c=ssCacheGet("sched_"+season,7*24*60*60*1000);if(c)return c;
-  var r=await fetch(SLEEPER+"/schedule/nfl/regular/"+season);if(!r.ok)throw new Error("schedule");
-  var s=await r.json();ssCacheSet("sched_"+season,s);return s;
+  if(season==null||season==="")return[];
+  var s=String(season);
+  var c=ssCacheGet("sched_"+s,7*24*60*60*1000);
+  if(c&&(Array.isArray(c)?c.length>0:Object.keys(c).length>0))return c;
+  var urls=[
+    SLEEPER+"/schedule/nfl/regular/"+encodeURIComponent(s),
+    SLEEPER+"/schedule/nfl/"+encodeURIComponent(s),
+    SLEEPER+"/schedule/nfl/regular/"+encodeURIComponent(s)+"?season_type=regular"
+  ];
+  var lastErr="schedule failed";
+  for(var i=0;i<urls.length;i++){
+    try{
+      var r=await fetch(urls[i],{cache:"no-store"});
+      if(r.ok){
+        var data=await r.json();
+        ssCacheSet("sched_"+s,data);
+        return data;
+      }
+      lastErr="schedule HTTP "+r.status;
+    }catch(e){lastErr=String(e.message||e)}
+  }
+  console.error("Sleeper schedule failed:",lastErr,urls);
+  return[];
 }
 async function ssFetchStats(season,week){
   var k="stats_"+season+"_"+week,c=ssCacheGet(k,365*24*60*60*1000);if(c)return c;
-  var r=await fetch(SLEEPER+"/stats/nfl/regular/"+season+"/"+week);if(!r.ok)throw new Error("stats w"+week);
+  var r=await fetch(SLEEPER+"/stats/nfl/regular/"+season+"/"+week);if(!r.ok)throw new Error("stats w"+week+" HTTP "+r.status);
   var s=await r.json();ssCacheSet(k,s);return s;
 }
 async function ssFetchProj(season,week){
   var k="proj_"+season+"_"+week,c=ssCacheGet(k,60*60*1000);if(c)return c;
-  var r=await fetch(SLEEPER+"/projections/nfl/regular/"+season+"/"+week);if(!r.ok)throw new Error("proj");
+  var r=await fetch(SLEEPER+"/projections/nfl/regular/"+season+"/"+week);if(!r.ok)throw new Error("proj HTTP "+r.status);
   var s=await r.json();ssCacheSet(k,s);return s;
 }
 function ssWeekGames(schedule,week){
@@ -1012,8 +1031,11 @@ async function ssRefresh(){
   if(SS.loading)return;
   SS.loading=true;SS.error=null;ssRender();
   try{
-    var state=await fetch(SLEEPER+"/state/nfl",{cache:"no-store"}).then(function(r){return r.json()});
-    var season=state.season,week=state.week;
+    var stateRes=await fetch(SLEEPER+"/state/nfl",{cache:"no-store"});
+    if(!stateRes.ok)throw new Error("state HTTP "+stateRes.status);
+    var state=await stateRes.json();
+    if(!state||state.season==null)throw new Error("Sleeper state has no season");
+    var season=String(state.season),week=state.week;
     var players=await ssFetchPlayers();
     var schedule=await ssFetchSchedule(season);
     var proj=await ssFetchProj(season,week);
@@ -1025,7 +1047,7 @@ async function ssRefresh(){
     var teamTotals=ssTeamTotals(players,proj);
     var weekMatchups=[];
     ssWeekGames(schedule,week).forEach(function(g){if(g.home&&g.away)weekMatchups.push(g.home+"|"+g.away)});
-    SS.data={season:season,week:week,projections:[],odds:null,oddsLeft:null,oddsError:null};
+    SS.data={season:season,week:week,projections:[],odds:null,oddsLeft:null,oddsError:null,scheduleOk:schedule.length>0};
     var odds=null;
     if(ssOddsKey()){
       try{odds=await ssFetchOdds(season,week,weekMatchups);if(odds&&odds._remaining!=null)SS.data.oddsLeft=odds._remaining}
@@ -1068,7 +1090,8 @@ function ssRender(){
   else ost='Betting lines: live'+(SS.data.oddsLeft!=null?' · '+esc(String(SS.data.oddsLeft))+' requests left':'')+' · <button class="sec" id="ssoddsclr" style="padding:4px 8px;font-size:12px">Remove key</button>';
   ost+=' <button class="sec" id="ssrefresh" style="padding:4px 8px;font-size:12px">Refresh</button>';
   var refreshing=SS.loading?' · Refreshing…':'';
-  h+='<div class="ssnote">PPR + 4-pt passing TD + 0.5 TE premium. Auto-updated from Sleeper · Season '+esc(String(SS.data.season))+' · Week '+esc(String(SS.data.week))+refreshing+'<br>'+ost+'</div>';
+  var schedWarn=SS.data.scheduleOk?'':'<br><b style="color:#c0392b">Matchup data unavailable — using neutral 16.5 rank for all defenses.</b>';
+  h+='<div class="ssnote">PPR + 4-pt passing TD + 0.5 TE premium. Auto-updated from Sleeper · Season '+esc(String(SS.data.season))+' · Week '+esc(String(SS.data.week))+refreshing+'<br>'+ost+schedWarn+'</div>';
   h+='<div class="tabs">'+tabs.map(function(t){return'<button class="tab" data-sstab="'+t+'" aria-pressed="'+(SS.tab===t)+'">'+t+'</button>'}).join("")+'</div>';
   h+='<div class="tside"><div class="mrow"><label>Matchup weight</label><input type="range" id="ssmw" min="0" max="200" value="'+SS.mw+'" style="flex:1"><span id="ssmwv" style="min-width:46px;text-align:right">'+SS.mw+'%</span></div>';
   h+='<div class="mrow"><label>Betting line weight</label><input type="range" id="ssbw" min="0" max="200" value="'+SS.bw+'" style="flex:1"><span id="ssbwv" style="min-width:46px;text-align:right">'+SS.bw+'%</span></div></div>';
@@ -1218,7 +1241,7 @@ function mergeTop100() {
     });
     
     if (changed) {
-      PT[f] = {}; // clear positional tiers to rebuild
+      PT[f] = {};
       ensurePT(f);
       saveLocal();
       if (fmt === f && sec === 'rank') players = S[f];
