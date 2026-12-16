@@ -909,23 +909,36 @@ async function ssFetchSchedule(season){
   var c=ssCacheGet("sched_"+s,7*24*60*60*1000);
   if(c&&(Array.isArray(c)?c.length>0:Object.keys(c).length>0))return c;
   var urls=[
-    "https://api.sleeper.com/schedule/nfl/regular/"+encodeURIComponent(s),
     SLEEPER+"/schedule/nfl/regular/"+encodeURIComponent(s),
-    SLEEPER+"/schedule/nfl/"+encodeURIComponent(s)
+    SLEEPER+"/schedule/nfl/"+encodeURIComponent(s),
+    "https://api.sleeper.app/schedule/nfl/regular/"+encodeURIComponent(s),
+    "https://api.sleeper.com/schedule/nfl/regular/"+encodeURIComponent(s)
   ];
-  var lastErr="schedule failed";
   for(var i=0;i<urls.length;i++){
     try{
       var r=await fetch(urls[i],{cache:"no-store"});
       if(r.ok){
         var data=await r.json();
-        ssCacheSet("sched_"+s,data);
-        return data;
+        var hasData=Array.isArray(data)?data.length>0:(data&&typeof data==="object"&&Object.keys(data).length>0);
+        if(hasData){ssCacheSet("sched_"+s,data);return data}
       }
-      lastErr="schedule HTTP "+r.status;
-    }catch(e){lastErr=String(e.message||e)}
+    }catch(e){}
   }
-  console.error("Sleeper schedule failed:",lastErr,urls);
+  var prev=+s-1;
+  if(prev>=2020){
+    var ps=String(prev);
+    for(var j=0;j<urls.length;j++){
+      var u=urls[j].replace(encodeURIComponent(s),encodeURIComponent(ps));
+      try{
+        var r2=await fetch(u,{cache:"no-store"});
+        if(r2.ok){
+          var d2=await r2.json();
+          var hasData2=Array.isArray(d2)?d2.length>0:(d2&&typeof d2==="object"&&Object.keys(d2).length>0);
+          if(hasData2)return d2;
+        }
+      }catch(e){}
+    }
+  }
   return[];
 }
 async function ssFetchStats(season,week){
@@ -940,9 +953,12 @@ async function ssFetchProj(season,week){
 }
 function ssWeekGames(schedule,week){
   if(!Array.isArray(schedule))return[];
-  if(schedule.length&&schedule[0]&&schedule[0].week!==undefined)return schedule.filter(function(g){return g.week===week});
-  if(schedule[week-1]&&Array.isArray(schedule[week-1]))return schedule[week-1];
-  if(schedule[week]&&Array.isArray(schedule[week]))return schedule[week];
+  var w=+week;
+  if(schedule.length&&schedule[0]&&typeof schedule[0]==="object"&&schedule[0].week!==undefined){
+    return schedule.filter(function(g){return +g.week===w});
+  }
+  if(Array.isArray(schedule[w-1]))return schedule[w-1];
+  if(Array.isArray(schedule[w]))return schedule[w];
   return[];
 }
 
@@ -959,9 +975,15 @@ function ssPts(st,pos){
   return p;
 }
 function ssProjPts(pp,pos){
+  if(!pp)return 0;
+  var computed=ssPts(pp,pos);
+  if(computed>0.5)return computed;
   var base=+pp.pts_ppr||0;
-  if(pos==="TE"&&pp.rec)base+=pp.rec*0.5;
-  return base;
+  if(base>0&&base<=40){
+    if(pos==="TE"&&pp.rec)base+=pp.rec*0.5;
+    return base;
+  }
+  return 0;
 }
 function ssDefRanks(players,schedule,stats){
   var allowed={};
@@ -997,25 +1019,25 @@ function ssTeamTotals(players,proj){
   });
   return t;
 }
-function ssRating(pid,pos,statsByWeek,proj){
-  var pp=proj[pid]||{};
+function ssRating(pid,pos,statsByWeek,proj,posRank){
+  var pp=proj&&proj[pid];
   var projPts=ssProjPts(pp,pos);
-  if(projPts>0){
-    var mean={QB:16.3,RB:14,WR:12,TE:9,K:7,DEF:7}[pos]||12;
-    return projPts*0.75+mean*0.25;
+  if(projPts>0.5){
+    return projPts*0.95;
   }
-  var weeks=Object.keys(statsByWeek).map(Number).sort(function(a,b){return b-a}),pts=[];
-  for(var i=0;i<weeks.length&&pts.length<4;i++){
-    var s=statsByWeek[weeks[i]][pid];
-    if(s)pts.push(ssPts(s,pos));
+  if(posRank){
+    var base={QB:17,RB:14,WR:12,TE:10,K:7,DEF:7}[pos]||12;
+    var decay={QB:0.04,RB:0.035,WR:0.03,TE:0.03,K:0.02,DEF:0.02}[pos]||0.03;
+    return base*Math.exp(-decay*(posRank-1));
   }
-  if(pts.length>=2)return pts.reduce(function(a,b){return a+b},0)/pts.length;
   return 0;
 }
 function ssPool(){
   var seen={},pool=[];
   function add(p){if(p.tier)return;var k=p.pos+"|"+p.name;if(seen[k])return;seen[k]=1;pool.push({key:k,name:p.name,pos:p.pos})}
   (S.redraft||[]).forEach(add);(S.dynasty||[]).forEach(add);
+  var cnt={};
+  pool.forEach(function(p){cnt[p.pos]=(cnt[p.pos]||0)+1;p.posRank=cnt[p.pos]});
   return pool;
 }
 function ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds){
@@ -1026,7 +1048,7 @@ function ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds){
   pool.forEach(function(p){
     var pid=players.byName[ssNorm(p.name)];if(!pid)return;
     var m=players.byId[pid];if(!m)return;
-    var rating=ssRating(pid,m.pos,stats,proj);
+    var rating=ssRating(pid,m.pos,stats,proj,p.posRank);
     var myOpp=opp[m.team],defRank=16.5;
     if(myOpp&&defRanks[myOpp]&&defRanks[myOpp][m.pos])defRank=defRanks[myOpp][m.pos];
     var teamTotal=teamTotals[m.team]||22,line=null,book=null;
@@ -1057,7 +1079,7 @@ async function ssRefresh(){
     var teamTotals=ssTeamTotals(players,proj);
     var weekMatchups=[];
     ssWeekGames(schedule,week).forEach(function(g){if(g.home&&g.away)weekMatchups.push(g.home+"|"+g.away)});
-    SS.data={season:season,week:week,projections:[],odds:null,oddsLeft:null,oddsError:null,scheduleOk:schedule.length>0};
+    SS.data={season:season,week:week,projections:[],odds:null,oddsLeft:null,oddsError:null,scheduleOk:schedule.length>0&&weekMatchups.length>0};
     var odds=null;
     if(ssOddsKey()){
       try{odds=await ssFetchOdds(season,week,weekMatchups);if(odds&&odds._remaining!=null)SS.data.oddsLeft=odds._remaining}
@@ -1071,11 +1093,11 @@ async function ssRefresh(){
 
 /* --- scoring & labels --- */
 function ssScore(p){
-  var mMult=1+(p.defRank-16.5)/15.5*0.08*(SS.mw/100);
-  var bMult=1+(p.teamTotal-22)*0.01*(SS.bw/100);
+  var mMult=1+(p.defRank-16.5)/15.5*0.06*(SS.mw/100);
+  var bMult=1+(p.teamTotal-22)*0.008*(SS.bw/100);
   var s=p.rating*mMult*bMult;
-  var cap={QB:28,RB:26,WR:24,TE:20,K:14,DEF:14}[p.pos]||24;
-  return Math.min(s,cap);
+  var cap={QB:26,RB:24,WR:22,TE:18,K:12,DEF:12}[p.pos]||22;
+  return Math.min(Math.max(s,0),cap);
 }
 function ssLabel(pos,s){
   var t={QB:[17,13],RB:[14,10],WR:[14,10],TE:[11,7],K:[8,6],DEF:[8,6]}[pos]||[14,10];
@@ -1102,7 +1124,7 @@ function ssRender(){
   else ost='Betting lines: live'+(SS.data.oddsLeft!=null?' · '+esc(String(SS.data.oddsLeft))+' requests left':'')+' · <button class="sec" id="ssoddsclr" style="padding:4px 8px;font-size:12px">Remove key</button>';
   ost+=' <button class="sec" id="ssrefresh" style="padding:4px 8px;font-size:12px">Refresh</button>';
   var refreshing=SS.loading?' · Refreshing…':'';
-  var schedWarn=SS.data.scheduleOk?'':'<br><b style="color:#c0392b">Matchup data unavailable — using neutral 16.5 rank for all defenses.</b>';
+  var schedWarn=SS.data.scheduleOk?'':'<br><b style="color:#c0392b">Matchup data unavailable — using neutral rank for all defenses.</b>';
   h+='<div class="ssnote">PPR + 4-pt passing TD + 0.5 TE premium. Auto-updated from Sleeper · Season '+esc(String(SS.data.season))+' · Week '+esc(String(SS.data.week))+refreshing+'<br>'+ost+schedWarn+'</div>';
   h+='<div class="tabs">'+tabs.map(function(t){return'<button class="tab" data-sstab="'+t+'" aria-pressed="'+(SS.tab===t)+'">'+t+'</button>'}).join("")+'</div>';
   h+='<div class="srchw"><input id="ssq" type="search" placeholder="Search players or teams across all positions" autocomplete="off" value="'+esc(SS.q||'')+'"></div>';
@@ -1118,7 +1140,7 @@ function ssPosHTML(pos){
   var list;
   if(SS.q){
     var ql=SS.q.toLowerCase();
-    list=pool.filter(function(p){return (p.name+" "+p.team+" "+(p.opp||"")).toLowerCase().indexOf(ql)>=0});
+    list=pool.filter(function(p){return (p.name+" "+(p.team||"")+" "+(p.opp||"")).toLowerCase().indexOf(ql)>=0});
   }else{
     list=pool.filter(function(p){return pos==="FLEX"?["RB","WR","TE"].indexOf(p.pos)>=0:p.pos===pos});
   }
@@ -1137,7 +1159,7 @@ function ssPosHTML(pos){
 function ssMyTeamHTML(){
   var pool=SS.data.projections;
   var team=SS.myTeam.map(function(k){return pool.filter(function(p){return p.key===k})[0]}).filter(function(p){return p});
-  if(SS.q){var ql=SS.q.toLowerCase();team=team.filter(function(p){return (p.name+" "+p.team).toLowerCase().indexOf(ql)>=0});}
+  if(SS.q){var ql=SS.q.toLowerCase();team=team.filter(function(p){return (p.name+" "+(p.team||"")).toLowerCase().indexOf(ql)>=0});}
   if(!team.length)return'<div class="empty">'+(SS.q?'No players on your team match your search.':'No players on your team. Go to a position tab and tap + to add players.')+'</div>';
   team.forEach(function(p){p.score=ssScore(p)});
   var total=0,h="";
@@ -1191,7 +1213,7 @@ document.getElementById("ss").addEventListener("click",function(e){
   if(b.id==="ssoddsbtn"){var k=prompt("Paste your free The Odds API key from the-odds-api.com:");if(k){ssSetOddsKey(k.trim());SS.data=null;ssRefresh()}return}
   if(b.id==="ssoddsclr"){ssSetOddsKey("");SS.data=null;ssRefresh();return}
   if(b.id==="ssrefresh"){
-    try{Object.keys(localStorage).forEach(function(k){if(k.indexOf("ffr_ssc_odds_")===0||k.indexOf("ffr_ssc_proj_")===0)localStorage.removeItem(k)})}catch(e){}
+    try{Object.keys(localStorage).forEach(function(k){if(k.indexOf("ffr_ssc_odds_")===0||k.indexOf("ffr_ssc_proj_")===0||k.indexOf("ffr_ssc_sched_")===0)localStorage.removeItem(k)})}catch(e){}
     SS.data=null;SS.error=null;ssRefresh();return
   }
   if(b.id==="ssclear"){SS.myTeam=[];ssSave();ssRender();return}
