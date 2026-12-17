@@ -1004,7 +1004,7 @@ function ssPlaysFor(st){
   if(!st)return 0;
   var pass=+st.pass_att||0;
   var rush=+st.rush_att||0;
-  var tgt=+st.rec_tgt||+st.tgt||+st.rec||0;
+  var tgt=+st.rec_tgt||+st.tgt||0;
   return pass+rush+tgt;
 }
 function ssDefRanks(players,schedule,stats){
@@ -1045,6 +1045,33 @@ function ssDefRanks(players,schedule,stats){
   });
   return ranks;
 }
+function ssTeamPlays(players, stats) {
+  var byTeamWeek = {};
+  Object.keys(stats).forEach(function(w) {
+    var ws = stats[w];
+    if (!ws) return;
+    Object.keys(ws).forEach(function(pid) {
+      var m = players.byId[pid];
+      if (!m || !m.team) return;
+      if (["QB","RB","WR","TE"].indexOf(m.pos) < 0) return;
+      var st = ws[pid];
+      if (!st) return;
+      var plays = (+st.pass_att || 0) + (+st.rush_att || 0);
+      if (!byTeamWeek[m.team]) byTeamWeek[m.team] = {};
+      if (!byTeamWeek[m.team][w]) byTeamWeek[m.team][w] = 0;
+      byTeamWeek[m.team][w] += plays;
+    });
+  });
+  var out = {};
+  Object.keys(byTeamWeek).forEach(function(team) {
+    var weeks = Object.keys(byTeamWeek[team]);
+    if (!weeks.length) return;
+    var total = 0;
+    weeks.forEach(function(w) { total += byTeamWeek[team][w]; });
+    out[team] = total / weeks.length;
+  });
+  return out;
+}
 function ssTeamTotals(players,proj){
   var t={};
   Object.keys(proj).forEach(function(pid){
@@ -1071,20 +1098,13 @@ function ssRating(pid,pos,statsByWeek,proj,posRank){
 }
 function ssPlays(pid,statsByWeek,proj){
   var weeks=Object.keys(statsByWeek).map(Number).sort(function(a,b){return b-a});
-  var hasTgt=false;
-  for(var i=0;i<weeks.length;i++){
-    var st0=statsByWeek[weeks[i]][pid];
-    if(st0&&(st0.rec_tgt!=null||st0.tgt!=null)){hasTgt=true;break}
-  }
   var vals=[];
   for(var i=0;i<weeks.length&&vals.length<4;i++){
     var st=statsByWeek[weeks[i]][pid];
     if(st){
       var pass=+st.pass_att||0;
       var rush=+st.rush_att||0;
-      var tgt;
-      if(hasTgt){tgt=+st.rec_tgt||+st.tgt||0}
-      else{tgt=+st.rec||0}
+      var tgt=+st.rec_tgt||+st.tgt||0;
       var p=pass+rush+tgt;
       if(p>0)vals.push(p);
     }
@@ -1094,7 +1114,7 @@ function ssPlays(pid,statsByWeek,proj){
   if(pp){
     var pass=+pp.pass_att||0;
     var rush=+pp.rush_att||0;
-    var tgt=+pp.rec_tgt||+pp.tgt||+pp.rec||0;
+    var tgt=+pp.rec_tgt||+pp.tgt||0;
     return pass+rush+tgt;
   }
   return 0;
@@ -1111,7 +1131,7 @@ function ssPool(){
   (SS.hidden||[]).forEach(function(k){hide[k]=1});
   return allPool.filter(function(p){return !hide[p.key]});
 }
-function ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds){
+function ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds,teamPlays){
   var pool=ssPool(),opp={};
   var wg=ssWeekGames(schedule,week);
   wg.forEach(function(g){if(g.home&&g.away){opp[g.home]=g.away;opp[g.away]=g.home}});
@@ -1126,7 +1146,8 @@ function ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds){
     var teamTotal=teamTotals[m.team]||22,line=null,book=null,gameTotal=null,hasOdds=false;
     if(odds&&odds[m.team]){teamTotal=odds[m.team].total;myOpp=odds[m.team].opp;line=odds[m.team].spread;gameTotal=odds[m.team].gameTotal;book=odds[m.team].book;hasOdds=true}
     var plays=ssPlays(pid,stats,proj);
-    out.push({key:p.key,name:p.name,pos:p.pos,team:m.team,opp:myOpp,rating:rating,defRank:defRank,teamTotal:teamTotal,line:line,gameTotal:gameTotal,book:book,hasOdds:hasOdds,fpAllowed:fpAllowed,plays:plays,injury:m.injury});
+    var tp=teamPlays&&teamPlays[m.team]?teamPlays[m.team]:null;
+    out.push({key:p.key,name:p.name,pos:p.pos,team:m.team,opp:myOpp,rating:rating,defRank:defRank,teamTotal:teamTotal,line:line,gameTotal:gameTotal,book:book,hasOdds:hasOdds,fpAllowed:fpAllowed,plays:plays,teamPlays:tp,injury:m.injury});
   });
   return out;
 }
@@ -1150,6 +1171,7 @@ async function ssRefresh(){
     var stats={};statsArr.forEach(function(s,i){stats[i+1]=s});
     var defRanks=ssDefRanks(players,schedule,stats);
     var teamTotals=ssTeamTotals(players,proj);
+    var teamPlays=ssTeamPlays(players,stats);
     var weekMatchups=[];
     ssWeekGames(schedule,week).forEach(function(g){if(g.home&&g.away)weekMatchups.push(g.home+"|"+g.away)});
     SS.data={season:season,week:week,projections:[],odds:null,oddsLeft:null,oddsError:null,scheduleOk:schedule.length>0&&weekMatchups.length>0};
@@ -1159,7 +1181,7 @@ async function ssRefresh(){
       catch(e){SS.data.oddsError=String(e.message||e)}
     }
     SS.data.odds=odds;
-    SS.data.projections=ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds);
+    SS.data.projections=ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds,teamPlays);
   }catch(e){SS.error=String(e.message||e)}
   SS.loading=false;ssRender();
 }
@@ -1304,7 +1326,8 @@ function ssCompareHTML(){
       if(pl.hasOdds&&pl.teamTotal&&isFinite(pl.teamTotal))statsHTML+=ssStatRow("Implied team total",pl.teamTotal.toFixed(1));
       else if(pl.teamTotal&&isFinite(pl.teamTotal))statsHTML+=ssStatRow("Proj team total",pl.teamTotal.toFixed(1));
       if(pl.gameTotal!=null&&isFinite(pl.gameTotal))statsHTML+=ssStatRow("Game total",(+pl.gameTotal).toFixed(1));
-      if(pl.plays&&isFinite(pl.plays))statsHTML+=ssStatRow("Plays/g",pl.plays.toFixed(1));
+      if(pl.plays&&isFinite(pl.plays))statsHTML+=ssStatRow("Involvement/g",pl.plays.toFixed(1));
+      if(pl.teamPlays&&isFinite(pl.teamPlays))statsHTML+=ssStatRow("Team plays/g",pl.teamPlays.toFixed(1));
       if(pl.line!=null&&isFinite(pl.line))statsHTML+=ssStatRow("Spread",(pl.line>0?'+':'')+pl.line);
       if(statsHTML)statsHTML='<div class="ssstats">'+statsHTML+'</div>';
       h+='<div class="row" style="--c:var(--'+pl.pos+')"><div class="nm"><b>'+esc(pl.name)+'</b><span>'+pl.pos+' · '+esc(pl.team||"?")+(pl.opp?' vs '+esc(pl.opp):'')+'</span><i>'+pl.score.toFixed(1)+' pts</i></div>'
