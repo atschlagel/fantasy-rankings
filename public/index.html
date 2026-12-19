@@ -1082,12 +1082,20 @@ function ssIsOutInjury(injury){
   var inj=(injury||"").toLowerCase().trim();
   return inj==="out"||inj==="ir"||inj==="pup"||inj==="doubtful"||inj==="sus"||inj==="suspended";
 }
+function ssApplyRealism(projPts,pos){
+  if(!projPts||projPts<=0)return 0;
+  if(pos!=="QB")return projPts*0.95;
+  if(projPts<=15)return projPts;
+  if(projPts>=22)return projPts*0.95;
+  var t=(projPts-15)/7;
+  return projPts*(1-0.05*t);
+}
 function ssRating(pid,pos,statsByWeek,proj,posRank,injury){
   if(ssIsOutInjury(injury))return 0;
   var pp=proj&&proj[pid];
   var projPts=ssProjPts(pp,pos);
   if(projPts>0){
-    return projPts;
+    return ssApplyRealism(projPts,pos);
   }
   if(pp&&pp.pts_ppr!==undefined){
     return 0;
@@ -1198,7 +1206,7 @@ function ssScore(p){
   return Math.min(Math.max(s,0),cap);
 }
 function ssLabel(pos,s,injury){
-  if(ssIsOutInjury(injury))return{t:"Out",c:"var(--mute)"};
+  if(ssIsOutInjury(injury))return{t:"Out",c:"#c0392b"};
   var t={QB:[17,13],RB:[14,10],WR:[14,10],TE:[11,7],K:[8,6],DEF:[8,6]}[pos]||[14,10];
   if(s>=t[0])return{t:"Start",c:"var(--accent)"};
   if(s>=t[1])return{t:"Flex",c:"var(--WR)"};
@@ -1302,7 +1310,7 @@ function ssMyTeamHTML(){
     h+=g.map(function(p){
       var inLineup=!!lineup[p.key];
       var lbl;
-      if(ssIsOutInjury(p.injury)){lbl={t:"Out",c:"var(--mute)"}}
+      if(ssIsOutInjury(p.injury)){lbl={t:"Out",c:"#c0392b"}}
       else if(inLineup){lbl={t:"Start",c:"var(--accent)"};lineupTotal+=p.score}
       else if(p.score>10){lbl={t:"Flex",c:"var(--WR)"}}
       else{lbl={t:"Sit",c:"var(--mute)"}}
