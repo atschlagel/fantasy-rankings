@@ -888,9 +888,11 @@ async function ssFetchOdds(season,week,weekMatchups){
   var r=await fetch(u,{cache:"no-store"});
   if(!r.ok)throw new Error("odds HTTP "+r.status);
   var arr=await r.json(),out={},left=r.headers.get("x-requests-remaining");
+  var events=[];
   arr.forEach(function(ev){
     var h=ssAbbr(ev.home_team),a=ssAbbr(ev.away_team);if(!h||!a)return;
     if(weekMatchups.indexOf(h+"|"+a)<0&&weekMatchups.indexOf(a+"|"+h)<0)return;
+    events.push({id:ev.id,home:h,away:a});
     var bms=ev.bookmakers||[];
     var bm=bms.filter(function(b){return b.key==="draftkings"})[0]||bms.filter(function(b){return b.key==="fanduel"})[0]||bms[0];
     if(!bm)return;
@@ -906,7 +908,98 @@ async function ssFetchOdds(season,week,weekMatchups){
     out[a]={opp:h,total:impA,spread:-spreadH,gameTotal:total,book:bm.title||bm.key};
   });
   if(left!=null)out._remaining=left;
+  out._events=events;
   ssCacheSet(ck,out);return out;
+}
+
+function ssMyTeamTeams(players){
+  var teams={};
+  (SS.myTeam||[]).forEach(function(key){
+    var parts=key.split("|");
+    if(parts.length<2)return;
+    var name=parts[1];
+    var pid=players.byName[ssNorm(name)];
+    if(!pid)return;
+    var m=players.byId[pid];
+    if(m&&m.team)teams[m.team]=1;
+  });
+  return teams;
+}
+function ssFilterEventsForTeams(events,teams){
+  if(!events||!events.length)return[];
+  var tk=Object.keys(teams);
+  if(!tk.length)return[];
+  return events.filter(function(ev){return teams[ev.home]||teams[ev.away]});
+}
+async function ssFetchPlayerProps(season,week,events){
+  var key=ssOddsKey();if(!key)return null;
+  if(!events||!events.length)return null;
+  var propCacheTTL=5*24*60*60*1000;
+  var props={},okCount=0,fetchedCount=0,cachedCount=0,lastLeft=null;
+  
+  for(var i=0;i<events.length;i++){
+    var eid=events[i].id;
+    if(!eid)continue;
+    var ck="prop_"+season+"_"+week+"_"+eid+"_"+key.slice(0,8);
+    var cached=ssCacheGet(ck,propCacheTTL);
+    if(cached){
+      cachedCount++;okCount++;
+      Object.keys(cached).forEach(function(pname){
+        if(!props[pname])props[pname]={};
+        Object.keys(cached[pname]).forEach(function(mk){
+          props[pname][mk]=cached[pname][mk];
+        });
+      });
+      continue;
+    }
+    try{
+      var u="https://api.the-odds-api.com/v4/sports/americanfootball_nfl/events/"+encodeURIComponent(eid)+"/odds"
+        +"?apiKey="+encodeURIComponent(key)
+        +"&regions=us&markets=player_pass_yds,player_rush_yds,player_rec_yds,player_receptions"
+        +"&oddsFormat=american";
+      var r=await fetch(u,{cache:"no-store"});
+      var l=r.headers.get("x-requests-remaining");
+      if(l!=null)lastLeft=l;
+      if(!r.ok)continue;
+      var data=await r.json();
+      var bms=data.bookmakers||[];
+      var bm=bms.filter(function(b){return b.key==="draftkings"})[0]
+        ||bms.filter(function(b){return b.key==="fanduel"})[0]
+        ||bms[0];
+      if(!bm)continue;
+      var mks=bm.markets||[];
+      var eventProps={};
+      mks.forEach(function(m){
+        (m.outcomes||[]).forEach(function(o){
+          if(o.name!=="Over")return;
+          var pname=o.description;
+          if(!pname)return;
+          var line=+o.point;
+          if(!isFinite(line))return;
+          if(!eventProps[pname])eventProps[pname]={};
+          eventProps[pname][m.key]=line;
+        });
+      });
+      if(Object.keys(eventProps).length>0){
+        ssCacheSet(ck,eventProps);
+      }
+      fetchedCount++;okCount++;
+      Object.keys(eventProps).forEach(function(pname){
+        if(!props[pname])props[pname]={};
+        Object.keys(eventProps[pname]).forEach(function(mk){
+          props[pname][mk]=eventProps[pname][mk];
+        });
+      });
+    }catch(e){}
+  }
+  return{
+    props:props,
+    okCount:okCount,
+    eventCount:events.length,
+    fetchedCount:fetchedCount,
+    cachedCount:cachedCount,
+    remaining:lastLeft
+  };
 }
 
 /* --- Sleeper fetchers --- */
@@ -1090,6 +1183,38 @@ function ssApplyRealism(projPts,pos){
   var t=(projPts-15)/7;
   return projPts*(1-0.05*t);
 }
+function ssPropAdjustment(playerName,pos,propData,proj){
+  if(!propData||!propData.props||!proj)return 1;
+  var nameNorm=ssNorm(playerName);
+  var found=null;
+  for(var k in propData.props){
+    if(ssNorm(k)===nameNorm){found=propData.props[k];break;}
+  }
+  if(!found)return 1;
+  var expectedPts=0,propPts=0;
+  if(found.player_pass_yds!=null&&proj.pass_yd>0){
+    expectedPts+=proj.pass_yd*0.04;
+    propPts+=found.player_pass_yds*0.04;
+  }
+  if(found.player_rush_yds!=null&&proj.rush_yd>0){
+    expectedPts+=proj.rush_yd*0.1;
+    propPts+=found.player_rush_yds*0.1;
+  }
+  if(found.player_rec_yds!=null&&proj.rec_yd>0){
+    expectedPts+=proj.rec_yd*0.1;
+    propPts+=found.player_rec_yds*0.1;
+  }
+  if(found.player_receptions!=null&&proj.rec>0){
+    var recVal=pos==="TE"?1.5:1;
+    expectedPts+=proj.rec*recVal;
+    propPts+=found.player_receptions*recVal;
+  }
+  if(expectedPts<=0)return 1;
+  var ratio=propPts/expectedPts;
+  if(ratio<0.75)ratio=0.75;
+  if(ratio>1.25)ratio=1.25;
+  return 1+(ratio-1)*0.3;
+}
 function ssRating(pid,pos,statsByWeek,proj,posRank,injury){
   if(ssIsOutInjury(injury))return 0;
   var pp=proj&&proj[pid];
@@ -1142,7 +1267,7 @@ function ssPool(){
   (SS.hidden||[]).forEach(function(k){hide[k]=1});
   return allPool.filter(function(p){return !hide[p.key]});
 }
-function ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds,teamPlays){
+function ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds,teamPlays,propData){
   var pool=ssPool(),opp={};
   var wg=ssWeekGames(schedule,week);
   wg.forEach(function(g){if(g.home&&g.away){opp[g.home]=g.away;opp[g.away]=g.home}});
@@ -1150,7 +1275,9 @@ function ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds,t
   pool.forEach(function(p){
     var pid=players.byName[ssNorm(p.name)];if(!pid)return;
     var m=players.byId[pid];if(!m)return;
+    var pp=proj[pid]||{};
     var rating=ssRating(pid,m.pos,stats,proj,p.posRank,m.injury);
+    var propAdj=ssPropAdjustment(p.name,m.pos,propData,pp);
     var myOpp=opp[m.team],defRank=16.5,fpAllowed=null;
     if(myOpp&&defRanks[myOpp]&&defRanks[myOpp][m.pos])defRank=defRanks[myOpp][m.pos];
     if(myOpp&&defRanks._avg&&defRanks._avg[myOpp]&&Number.isFinite(defRanks._avg[myOpp][m.pos]))fpAllowed=defRanks._avg[myOpp][m.pos];
@@ -1158,7 +1285,7 @@ function ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds,t
     if(odds&&odds[m.team]){teamTotal=odds[m.team].total;myOpp=odds[m.team].opp;line=odds[m.team].spread;gameTotal=odds[m.team].gameTotal;book=odds[m.team].book;hasOdds=true}
     var plays=ssPlays(pid,stats,proj);
     var tp=teamPlays&&teamPlays[m.team]?teamPlays[m.team]:null;
-    out.push({key:p.key,name:p.name,pos:p.pos,team:m.team,opp:myOpp,rating:rating,defRank:defRank,teamTotal:teamTotal,line:line,gameTotal:gameTotal,book:book,hasOdds:hasOdds,fpAllowed:fpAllowed,plays:plays,teamPlays:tp,injury:m.injury});
+    out.push({key:p.key,name:p.name,pos:p.pos,team:m.team,opp:myOpp,rating:rating,defRank:defRank,teamTotal:teamTotal,line:line,gameTotal:gameTotal,book:book,hasOdds:hasOdds,fpAllowed:fpAllowed,plays:plays,teamPlays:tp,injury:m.injury,propAdj:propAdj});
   });
   return out;
 }
@@ -1185,14 +1312,26 @@ async function ssRefresh(){
     var teamPlays=ssTeamPlays(players,stats);
     var weekMatchups=[];
     ssWeekGames(schedule,week).forEach(function(g){if(g.home&&g.away)weekMatchups.push(g.home+"|"+g.away)});
-    SS.data={season:season,week:week,projections:[],odds:null,oddsLeft:null,oddsError:null,scheduleOk:schedule.length>0&&weekMatchups.length>0};
+    SS.data={season:season,week:week,projections:[],odds:null,props:null,oddsLeft:null,oddsError:null,propsError:null,scheduleOk:schedule.length>0&&weekMatchups.length>0};
     var odds=null;
     if(ssOddsKey()){
       try{odds=await ssFetchOdds(season,week,weekMatchups);if(odds&&odds._remaining!=null)SS.data.oddsLeft=odds._remaining}
       catch(e){SS.data.oddsError=String(e.message||e)}
     }
     SS.data.odds=odds;
-    SS.data.projections=ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds,teamPlays);
+    var propData=null;
+    if(odds&&odds._events&&odds._events.length>0&&SS.myTeam.length>0){
+      var myTeams=ssMyTeamTeams(players);
+      var myTeamEvents=ssFilterEventsForTeams(odds._events,myTeams);
+      if(myTeamEvents.length>0){
+        try{
+          propData=await ssFetchPlayerProps(season,week,myTeamEvents);
+          if(propData&&propData.remaining!=null)SS.data.oddsLeft=propData.remaining;
+        }catch(e){SS.data.propsError=String(e.message||e)}
+      }
+    }
+    SS.data.props=propData;
+    SS.data.projections=ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds,teamPlays,propData);
   }catch(e){SS.error=String(e.message||e)}
   SS.loading=false;ssRender();
 }
@@ -1200,7 +1339,9 @@ async function ssRefresh(){
 /* --- scoring & labels --- */
 function ssScore(p){
   var mMult=1+(p.defRank-16.5)/15.5*0.06*(SS.mw/100);
-  var bMult=1+(p.teamTotal-22)*0.008*(SS.bw/100);
+  var teamMult=1+(p.teamTotal-22)*0.006*(SS.bw/100);
+  var propMult=1+((p.propAdj||1)-1)*(SS.bw/100);
+  var bMult=teamMult*propMult;
   var s=p.rating*mMult*bMult;
   var cap={QB:28,RB:24,WR:22,TE:18,K:12,DEF:12}[p.pos]||22;
   return Math.min(Math.max(s,0),cap);
@@ -1245,15 +1386,26 @@ function ssRender(){
   var ok=ssOddsKey(),ost;
   if(!ok)ost='Betting lines: projection-derived. <button class="sec" id="ssoddsbtn" style="padding:4px 8px;font-size:12px">Add odds key</button>';
   else if(SS.data.oddsError)ost='Betting lines: error ('+esc(SS.data.oddsError)+'). <button class="sec" id="ssoddsclr" style="padding:4px 8px;font-size:12px">Remove key</button>';
-  else ost='Betting lines: live'+(SS.data.oddsLeft!=null?' · '+esc(String(SS.data.oddsLeft))+' requests left':'')+' · <button class="sec" id="ssoddsclr" style="padding:4px 8px;font-size:12px">Remove key</button>';
+  else{
+    ost='Betting lines: live'+(SS.data.oddsLeft!=null?' · '+esc(String(SS.data.oddsLeft))+' requests left':'');
+    if(SS.data.props){
+      var pc=SS.data.props.okCount||0,ec=SS.data.props.eventCount||0;
+      var fc=SS.data.props.fetchedCount||0;
+      ost+=' · Props '+pc+'/'+ec+' My Team games'+(fc>0?' ('+fc+' new)':'');
+    }else if(SS.data.propsError){
+      ost+=' · Props error';
+    }
+    ost+=' · <button class="sec" id="ssoddsclr" style="padding:4px 8px;font-size:12px">Remove key</button>';
+  }
   ost+=' <button class="sec" id="ssrefresh" style="padding:4px 8px;font-size:12px">Refresh</button>';
+  if(ok)ost+=' <button class="sec" id="ssrefreshprops" style="padding:4px 8px;font-size:12px">Refresh props</button>';
   var refreshing=SS.loading?' · Refreshing…':'';
   var schedWarn=SS.data.scheduleOk?'':'<br><b style="color:#c0392b">Matchup data unavailable — using neutral rank for all defenses.</b>';
   h+='<div class="ssnote">PPR + 4-pt passing TD + 0.5 TE premium. Auto-updated from Sleeper · Season '+esc(String(SS.data.season))+' · Week '+esc(String(SS.data.week))+refreshing+'<br>'+ost+schedWarn+'</div>';
   h+='<div class="tabs">'+tabs.map(function(t){return'<button class="tab" data-sstab="'+t+'" aria-pressed="'+(SS.tab===t)+'">'+t+'</button>'}).join("")+'</div>';
   h+='<div class="srchw"><input id="ssq" type="search" placeholder="Search players or teams" autocomplete="off" value="'+esc(SS.q||'')+'"></div>';
   h+='<div class="tside"><div class="mrow"><label>Matchup weight</label><input type="range" id="ssmw" min="0" max="200" value="'+SS.mw+'" style="flex:1"><span id="ssmwv" style="min-width:46px;text-align:right">'+SS.mw+'%</span></div>';
-  h+='<div class="mrow"><label>Betting line weight</label><input type="range" id="ssbw" min="0" max="200" value="'+SS.bw+'" style="flex:1"><span id="ssbwv" style="min-width:46px;text-align:right">'+SS.bw+'%</span></div></div>';
+  h+='<div class="mrow"><label>Betting weight</label><input type="range" id="ssbw" min="0" max="200" value="'+SS.bw+'" style="flex:1"><span id="ssbwv" style="min-width:46px;text-align:right">'+SS.bw+'%</span></div></div>';
   h+='<div id="sslistcontent">'+ssListHTML()+'</div>';
   el.innerHTML=h;
 }
@@ -1400,6 +1552,10 @@ document.getElementById("ss").addEventListener("click",function(e){
   if(b.id==="ssoddsclr"){ssSetOddsKey("");SS.data=null;ssRefresh();return}
   if(b.id==="ssrefresh"){
     try{Object.keys(localStorage).forEach(function(k){if(k.indexOf("ffr_ssc_odds_")===0||k.indexOf("ffr_ssc_proj_")===0||k.indexOf("ffr_ssc_sched_")===0)localStorage.removeItem(k)})}catch(e){}
+    SS.data=null;SS.error=null;ssRefresh();return
+  }
+  if(b.id==="ssrefreshprops"){
+    try{Object.keys(localStorage).forEach(function(k){if(k.indexOf("ffr_ssc_prop_")===0)localStorage.removeItem(k)})}catch(e){}
     SS.data=null;SS.error=null;ssRefresh();return
   }
   if(b.id==="ssclear"){SS.myTeam=[];ssSave();ssRender();return}
