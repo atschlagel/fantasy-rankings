@@ -126,7 +126,7 @@ textarea{width:100%;height:200px;margin-top:10px;font:14px/1.4 ui-monospace,Menl
 .sseditable{cursor:pointer;border-bottom:1px dotted var(--mute);padding-bottom:1px}
 .sseditable:hover{color:var(--accent);border-bottom-color:var(--accent)}
 .ssactual{font-style:normal;font-size:12px;font-weight:700;color:var(--accent);margin-left:6px}
-.sslive{font-style:normal;font-size:12px;font-weight:600;color:var(--WR);margin-left:6px}
+.sslive{font-style:normal;font-size:14px;font-weight:700;color:#d97706;margin-left:6px}
 </style>
 </head>
 <body>
@@ -1342,8 +1342,12 @@ function ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds,t
     var myOpp=opp[m.team],defRank=16.5,fpAllowed=null;
     if(myOpp&&defRanks[myOpp]&&defRanks[myOpp][m.pos])defRank=defRanks[myOpp][m.pos];
     if(myOpp&&defRanks._avg&&defRanks._avg[myOpp]&&Number.isFinite(defRanks._avg[myOpp][m.pos]))fpAllowed=defRanks._avg[myOpp][m.pos];
-    var teamTotal=teamTotals[m.team]||22,line=null,book=null,gameTotal=null,hasOdds=false;
-    if(odds&&odds[m.team]){teamTotal=odds[m.team].total;myOpp=odds[m.team].opp;line=odds[m.team].spread;gameTotal=odds[m.team].gameTotal;book=odds[m.team].book;hasOdds=true}
+    var teamTotal=22,line=null,book=null,gameTotal=null,hasOdds=false;
+    if(odds&&odds[m.team]){
+      teamTotal=odds[m.team].total;myOpp=odds[m.team].opp;line=odds[m.team].spread;gameTotal=odds[m.team].gameTotal;book=odds[m.team].book;hasOdds=true;
+    }else if(teamTotals&&teamTotals[m.team]&&teamTotals[m.team]>0){
+      teamTotal=Math.max(14,Math.min(35,teamTotals[m.team]/3));
+    }
     var plays=ssPlays(pid,stats,proj);
     var tp=teamPlays&&teamPlays[m.team]?teamPlays[m.team]:null;
     out.push({
@@ -1592,7 +1596,7 @@ function ssCompareHTML(){
       var statsHTML="";
       if(pl.fpAllowed!=null&&isFinite(pl.fpAllowed))statsHTML+=ssStatRow("Opp FP allowed/g to "+pl.pos,pl.fpAllowed.toFixed(1));
       if(pl.hasOdds&&pl.teamTotal&&isFinite(pl.teamTotal))statsHTML+=ssStatRow("Implied team total",pl.teamTotal.toFixed(1));
-      else if(pl.teamTotal&&isFinite(pl.teamTotal))statsHTML+=ssStatRow("Proj team total",pl.teamTotal.toFixed(1));
+      else if(pl.teamTotal&&isFinite(pl.teamTotal))statsHTML+=ssStatRow("Est. team total",pl.teamTotal.toFixed(1));
       if(pl.gameTotal!=null&&isFinite(pl.gameTotal))statsHTML+=ssStatRow("Game total",(+pl.gameTotal).toFixed(1));
       if(pl.plays&&isFinite(pl.plays))statsHTML+=ssStatRow("Involvement/g",pl.plays.toFixed(1));
       if(pl.teamPlays&&isFinite(pl.teamPlays))statsHTML+=ssStatRow("Team plays/g",pl.teamPlays.toFixed(1));
