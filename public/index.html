@@ -1073,13 +1073,32 @@ function ssWeekGames(schedule,week){
   if(Array.isArray(schedule[w]))return schedule[w];
   return[];
 }
-function ssGameStatusByTeam(schedule, week){
+function ssEffectiveStatus(info){
+  if(!info) return "pre_game";
+  var s = (info.status||"").toLowerCase();
+  if(s === "complete" || s === "post_game" || s === "final" || s === "closed") return "complete";
+  if(info.startTime && info.startTime > 1e9 && info.startTime < Date.now()){
+    var elapsed = Date.now() - info.startTime;
+    if(elapsed > 4 * 3600 * 1000) return "complete";
+    if(elapsed > 60 * 1000) return "in_game";
+  }
+  if(s === "in_game" || s === "inprogress") return "in_game";
+  return "pre_game";
+}
+function ssGameEffectiveByTeam(schedule, week){
   var out = {};
   ssWeekGames(schedule, week).forEach(function(g){
     if(g.home && g.away){
-      var st = g.status || "pre_game";
-      out[g.home] = st;
-      out[g.away] = st;
+      var info = {status: g.status || "pre_game", startTime: g.start_time || g.startTime || g.scheduled || null};
+      if(typeof info.startTime === "string"){
+        var d = new Date(info.startTime);
+        info.startTime = isNaN(d.getTime()) ? null : d.getTime();
+      } else if(info.startTime && info.startTime < 1e12){
+        info.startTime = info.startTime * 1000;
+      }
+      var eff = ssEffectiveStatus(info);
+      out[g.home] = eff;
+      out[g.away] = eff;
     }
   });
   return out;
@@ -1101,17 +1120,12 @@ function ssPts(st,pos){
   p+=(st.pass_yd||0)*0.04;p+=(st.pass_td||0)*4;p-=(st.pass_int||0)*2;
   p+=(st.rush_yd||0)*0.1;p+=(st.rush_td||0)*6;
   p+=(st.rec||0)*1;p+=(st.rec_yd||0)*0.1;p+=(st.rec_td||0)*6;
-  p-=(st.fum||0)*2;
+  p-=(st.fum_lost||0)*2;
   if(pos==="TE")p+=(st.rec||0)*0.5;
   return p;
 }
 function ssActualPts(st, pos){
   if(!st) return 0;
-  var base = +st.pts_ppr || 0;
-  if(base > 0){
-    if(pos === "TE" && st.rec) base += st.rec * 0.5;
-    return base;
-  }
   return ssPts(st, pos);
 }
 function ssProjPts(pp,pos){
@@ -1303,15 +1317,10 @@ function ssPool(){
 function ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds,teamPlays,propData,season,curWeekStats){
   var pool=ssPool(),opp={};
   var wg=ssWeekGames(schedule,week);
-  var statusByTeam = {};
   wg.forEach(function(g){
-    if(g.home&&g.away){
-      opp[g.home]=g.away;opp[g.away]=g.home;
-      var st = g.status || "pre_game";
-      statusByTeam[g.home] = st;
-      statusByTeam[g.away] = st;
-    }
+    if(g.home&&g.away){ opp[g.home]=g.away;opp[g.away]=g.home; }
   });
+  var statusByTeam = ssGameEffectiveByTeam(schedule, week);
   var swPrefix = (season || '') + "_" + week + "_";
   var out=[];
   pool.forEach(function(p){
@@ -1323,7 +1332,7 @@ function ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds,t
     var liveRating = ssRating(pid,m.pos,stats,proj,p.posRank,m.injury);
     var rating = liveRating;
     var lockedScore = null;
-    if(ssIsGameStarted(status)){
+    if(status === "in_game" || status === "complete"){
       var lockKey = swPrefix + p.key;
       var lock = SS.lockedProj && SS.lockedProj[lockKey];
       if(lock && typeof lock.proj === "number" && lock.proj > 0){
@@ -1335,7 +1344,7 @@ function ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds,t
     }
     
     var actualPts = null;
-    if(ssIsGameComplete(status)){
+    if(status === "complete"){
       var cs = curWeekStats && curWeekStats[pid];
       if(cs){
         actualPts = ssActualPts(cs, m.pos);
@@ -1372,6 +1381,8 @@ async function ssRefresh(){
     var state=await stateRes.json();
     if(!state||state.season==null)throw new Error("Sleeper state has no season");
     var season=String(state.season),week=state.week;
+    try{localStorage.removeItem("ffr_ssc_stats_"+season+"_"+week)}catch(e){}
+    try{localStorage.removeItem("ffr_ssc_sched_"+season)}catch(e){}
     var players=await ssFetchPlayers();
     var schedule=await ssFetchSchedule(season);
     var proj=await ssFetchProj(season,week);
@@ -1415,7 +1426,7 @@ async function ssRefresh(){
     var swPrefix = season + "_" + week + "_";
     var now = Date.now();
     projections.forEach(function(p){
-      if(ssIsGameStarted(p.gameStatus)) return;
+      if(p.gameStatus === "in_game" || p.gameStatus === "complete") return;
       var score = ssScore(p);
       if(score > 0){
         SS.lockedProj[swPrefix + p.key] = {
@@ -1539,7 +1550,7 @@ function ssPosHTML(pos){
       var iText=p.score.toFixed(1)+' pts';
       var actualHtml='';
       if(p.actualPts!=null)actualHtml='<span class="ssactual">'+p.actualPts.toFixed(1)+' scored</span>';
-      else if(p.gameStatus&&ssIsGameStarted(p.gameStatus))actualHtml='<span class="sslive">live</span>';
+      else if(p.gameStatus === "in_game")actualHtml='<span class="sslive">live</span>';
       var metaText=(p.teamTotal?' · TT '+p.teamTotal.toFixed(1):'')+(p.injury?' · '+esc(p.injury):'');
       return'<div class="row" data-sskey="'+esc(p.key)+'" style="--c:var(--'+p.pos+')"><div class="rk">'+(i+1)+'</div>'
         +'<div class="nm"><b>'+esc(p.name)+'</b><span>'+p.pos+' · '+esc(p.team||"?")+(p.opp?' vs '+esc(p.opp):'')+' · Def #'+Math.round(p.defRank)+' vs '+p.pos+(p.line!=null?' · '+(p.line>0?'+':'')+p.line:'')+(mine?' · My Team':'')+'</span>'
@@ -1576,7 +1587,7 @@ function ssMyTeamHTML(){
       var iText=p.score.toFixed(1)+' pts';
       var actualHtml='';
       if(p.actualPts!=null)actualHtml='<span class="ssactual">'+p.actualPts.toFixed(1)+' scored</span>';
-      else if(p.gameStatus&&ssIsGameStarted(p.gameStatus))actualHtml='<span class="sslive">live</span>';
+      else if(p.gameStatus === "in_game")actualHtml='<span class="sslive">live</span>';
       return'<div class="row" style="--c:var(--'+p.pos+')"><div class="nm"><b>'+esc(p.name)+'</b><span>'+p.pos+' · '+esc(p.team||"?")+(p.opp?' vs '+esc(p.opp):'')+'</span><i>'+iText+'</i>'+actualHtml+'</div>'
         +'<div class="btns"><span class="ssbadge" style="background:'+lbl.c+'">'+lbl.t+'</span>'
         +'<button class="ic" data-ssrem="'+esc(p.key)+'" aria-label="Remove">✕</button></div></div>';
@@ -1608,7 +1619,7 @@ function ssCompareHTML(){
       var iText=pl.score.toFixed(1)+' pts';
       var actualHtml='';
       if(pl.actualPts!=null)actualHtml='<span class="ssactual">'+pl.actualPts.toFixed(1)+' scored</span>';
-      else if(pl.gameStatus&&ssIsGameStarted(pl.gameStatus))actualHtml='<span class="sslive">live</span>';
+      else if(pl.gameStatus === "in_game")actualHtml='<span class="sslive">live</span>';
       h+='<div class="row" style="--c:var(--'+pl.pos+')"><div class="nm"><b>'+esc(pl.name)+'</b><span>'+pl.pos+' · '+esc(pl.team||"?")+(pl.opp?' vs '+esc(pl.opp):'')+'</span><i>'+iText+'</i>'+actualHtml+'</div>'
         +'<span class="ssbadge" style="background:'+lbl.c+'">'+lbl.t+'</span>'
         +'<button class="ic" data-sscmpdel="'+i+'" aria-label="Remove">✕</button></div>'+statsHTML;
