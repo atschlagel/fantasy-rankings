@@ -1222,6 +1222,11 @@ function ssIsOutInjury(injury){
   var inj=(injury||"").toLowerCase().trim();
   return inj==="out"||inj==="ir"||inj==="pup"||inj==="doubtful"||inj==="sus"||inj==="suspended";
 }
+function ssShouldShowActual(p){
+  if(p.actualPts==null) return false;
+  if(ssIsOutInjury(p.injury) && p.actualPts < 0.1) return false;
+  return true;
+}
 function ssApplyRealism(projPts,pos){
   if(!projPts||projPts<=0)return 0;
   if(pos!=="QB")return projPts*0.95;
@@ -1549,8 +1554,8 @@ function ssPosHTML(pos){
       var mine=SS.myTeam.indexOf(p.key)>=0,lbl=ssLabel(p.pos,p.score,p.injury);
       var iText=p.score.toFixed(1)+' pts';
       var actualHtml='';
-      if(p.actualPts!=null)actualHtml='<span class="ssactual">'+p.actualPts.toFixed(1)+' scored</span>';
-      else if(p.gameStatus === "in_game")actualHtml='<span class="sslive">live</span>';
+      if(ssShouldShowActual(p))actualHtml='<span class="ssactual">'+p.actualPts.toFixed(1)+' scored</span>';
+      else if(p.gameStatus === "in_game" && !ssIsOutInjury(p.injury))actualHtml='<span class="sslive">live</span>';
       var metaText=(p.teamTotal?' · TT '+p.teamTotal.toFixed(1):'')+(p.injury?' · '+esc(p.injury):'');
       return'<div class="row" data-sskey="'+esc(p.key)+'" style="--c:var(--'+p.pos+')"><div class="rk">'+(i+1)+'</div>'
         +'<div class="nm"><b>'+esc(p.name)+'</b><span>'+p.pos+' · '+esc(p.team||"?")+(p.opp?' vs '+esc(p.opp):'')+' · Def #'+Math.round(p.defRank)+' vs '+p.pos+(p.line!=null?' · '+(p.line>0?'+':'')+p.line:'')+(mine?' · My Team':'')+'</span>'
@@ -1586,8 +1591,8 @@ function ssMyTeamHTML(){
       else{lbl={t:"Sit",c:"var(--mute)"}}
       var iText=p.score.toFixed(1)+' pts';
       var actualHtml='';
-      if(p.actualPts!=null)actualHtml='<span class="ssactual">'+p.actualPts.toFixed(1)+' scored</span>';
-      else if(p.gameStatus === "in_game")actualHtml='<span class="sslive">live</span>';
+      if(ssShouldShowActual(p))actualHtml='<span class="ssactual">'+p.actualPts.toFixed(1)+' scored</span>';
+      else if(p.gameStatus === "in_game" && !ssIsOutInjury(p.injury))actualHtml='<span class="sslive">live</span>';
       return'<div class="row" style="--c:var(--'+p.pos+')"><div class="nm"><b>'+esc(p.name)+'</b><span>'+p.pos+' · '+esc(p.team||"?")+(p.opp?' vs '+esc(p.opp):'')+'</span><i>'+iText+'</i>'+actualHtml+'</div>'
         +'<div class="btns"><span class="ssbadge" style="background:'+lbl.c+'">'+lbl.t+'</span>'
         +'<button class="ic" data-ssrem="'+esc(p.key)+'" aria-label="Remove">✕</button></div></div>';
@@ -1618,8 +1623,8 @@ function ssCompareHTML(){
       if(statsHTML)statsHTML='<div class="ssstats">'+statsHTML+'</div>';
       var iText=pl.score.toFixed(1)+' pts';
       var actualHtml='';
-      if(pl.actualPts!=null)actualHtml='<span class="ssactual">'+pl.actualPts.toFixed(1)+' scored</span>';
-      else if(pl.gameStatus === "in_game")actualHtml='<span class="sslive">live</span>';
+      if(ssShouldShowActual(pl))actualHtml='<span class="ssactual">'+pl.actualPts.toFixed(1)+' scored</span>';
+      else if(pl.gameStatus === "in_game" && !ssIsOutInjury(pl.injury))actualHtml='<span class="sslive">live</span>';
       h+='<div class="row" style="--c:var(--'+pl.pos+')"><div class="nm"><b>'+esc(pl.name)+'</b><span>'+pl.pos+' · '+esc(pl.team||"?")+(pl.opp?' vs '+esc(pl.opp):'')+'</span><i>'+iText+'</i>'+actualHtml+'</div>'
         +'<span class="ssbadge" style="background:'+lbl.c+'">'+lbl.t+'</span>'
         +'<button class="ic" data-sscmpdel="'+i+'" aria-label="Remove">✕</button></div>'+statsHTML;
