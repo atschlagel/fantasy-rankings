@@ -125,8 +125,8 @@ textarea{width:100%;height:200px;margin-top:10px;font:14px/1.4 ui-monospace,Menl
 #ss .nm.hold{background:color-mix(in srgb,#c0392b 20%,var(--card))}
 .sseditable{cursor:pointer;border-bottom:1px dotted var(--mute);padding-bottom:1px}
 .sseditable:hover{color:var(--accent);border-bottom-color:var(--accent)}
-.ssactual{font-style:normal;font-size:12px;font-weight:700;color:var(--accent);margin-left:6px}
-.sslive{font-style:normal;font-size:14px;font-weight:700;color:#d97706;margin-left:6px}
+.nm .ssactual{font-style:normal;font-size:12px;font-weight:700;color:var(--accent);margin-left:6px}
+.nm .sslive{font-style:normal;font-size:14px;font-weight:700;color:#d97706;margin-left:6px}
 </style>
 </head>
 <body>
@@ -1322,11 +1322,15 @@ function ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds,t
     
     var liveRating = ssRating(pid,m.pos,stats,proj,p.posRank,m.injury);
     var rating = liveRating;
+    var lockedScore = null;
     if(ssIsGameStarted(status)){
       var lockKey = swPrefix + p.key;
       var lock = SS.lockedProj && SS.lockedProj[lockKey];
       if(lock && typeof lock.proj === "number" && lock.proj > 0){
         rating = lock.proj;
+        if(typeof lock.score === "number" && lock.score > 0){
+          lockedScore = lock.score;
+        }
       }
     }
     
@@ -1354,7 +1358,7 @@ function ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds,t
       key:p.key,name:p.name,pos:p.pos,team:m.team,opp:myOpp,
       rating:rating,defRank:defRank,teamTotal:teamTotal,line:line,gameTotal:gameTotal,book:book,hasOdds:hasOdds,
       fpAllowed:fpAllowed,plays:plays,teamPlays:tp,injury:m.injury,propAdj:propAdj,
-      gameStatus:status,actualPts:actualPts
+      gameStatus:status,actualPts:actualPts,lockedScore:lockedScore
     });
   });
   return out;
@@ -1387,29 +1391,6 @@ async function ssRefresh(){
     var weekMatchups=[];
     ssWeekGames(schedule,week).forEach(function(g){if(g.home&&g.away)weekMatchups.push(g.home+"|"+g.away)});
     
-    var statusByTeam = ssGameStatusByTeam(schedule, week);
-    var swPrefix = season + "_" + week + "_";
-    var pool = ssPool();
-    var now = Date.now();
-    pool.forEach(function(p){
-      var pid = players.byName[ssNorm(p.name)];
-      if(!pid) return;
-      var m = players.byId[pid];
-      if(!m) return;
-      var status = statusByTeam[m.team] || "pre_game";
-      if(ssIsGameStarted(status)) return;
-      var rating = ssRating(pid, m.pos, stats, proj, p.posRank, m.injury);
-      if(rating > 0){
-        SS.lockedProj[swPrefix + p.key] = { proj: rating, ts: now };
-      }
-    });
-    var cutoff = now - 14 * 24 * 60 * 60 * 1000;
-    Object.keys(SS.lockedProj).forEach(function(k){
-      var l = SS.lockedProj[k];
-      if(l && l.ts && l.ts < cutoff) delete SS.lockedProj[k];
-    });
-    ssSave();
-    
     SS.data={season:season,week:week,projections:[],odds:null,props:null,oddsLeft:null,oddsError:null,propsError:null,scheduleOk:schedule.length>0&&weekMatchups.length>0};
     var odds=null;
     if(ssOddsKey()){
@@ -1429,13 +1410,38 @@ async function ssRefresh(){
       }
     }
     SS.data.props=propData;
-    SS.data.projections=ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds,teamPlays,propData,season,curWeekStats);
+    
+    var projections = ssBuildData(players,proj,defRanks,schedule,week,teamTotals,stats,odds,teamPlays,propData,season,curWeekStats);
+    SS.data.projections = projections;
+    
+    var swPrefix = season + "_" + week + "_";
+    var now = Date.now();
+    projections.forEach(function(p){
+      if(ssIsGameStarted(p.gameStatus)) return;
+      var score = ssScore(p);
+      if(score > 0){
+        SS.lockedProj[swPrefix + p.key] = {
+          proj: p.rating,
+          score: score,
+          ts: now
+        };
+      }
+    });
+    var cutoff = now - 14 * 24 * 60 * 60 * 1000;
+    Object.keys(SS.lockedProj).forEach(function(k){
+      var l = SS.lockedProj[k];
+      if(l && l.ts && l.ts < cutoff) delete SS.lockedProj[k];
+    });
+    ssSave();
   }catch(e){SS.error=String(e.message||e)}
   SS.loading=false;ssRender();
 }
 
 /* --- scoring & labels --- */
 function ssScore(p){
+  if(p.lockedScore!=null&&isFinite(p.lockedScore)){
+    return p.lockedScore;
+  }
   var mMult=1+(p.defRank-16.5)/15.5*0.06*(SS.mw/100);
   var teamMult=1+(p.teamTotal-22)*0.006*(SS.bw/100);
   var propMult=1+((p.propAdj||1)-1)*(SS.bw/100);
