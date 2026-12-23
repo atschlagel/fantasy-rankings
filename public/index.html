@@ -1224,8 +1224,10 @@ function ssIsOutInjury(injury){
 }
 function ssShouldShowActual(p){
   if(p.actualPts==null) return false;
-  if(ssIsOutInjury(p.injury) && p.actualPts < 0.1) return false;
-  return true;
+  if(p.actualPts >= 0.1) return true;
+  if(p.lockedScore != null) return true;
+  if(!ssIsOutInjury(p.injury)) return true;
+  return false;
 }
 function ssApplyRealism(projPts,pos){
   if(!projPts||projPts<=0)return 0;
