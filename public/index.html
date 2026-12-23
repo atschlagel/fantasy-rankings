@@ -168,9 +168,10 @@ textarea{width:100%;height:200px;margin-top:10px;font:14px/1.4 ui-monospace,Menl
 .pr-head{display:flex;align-items:center;gap:12px}
 .pr-rank{font:700 26px/1 "Barlow Condensed","Arial Narrow",sans-serif;min-width:36px;text-align:center;color:var(--accent)}
 .pr-info{flex:1;min-width:0}
-.pr-info b{display:block;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pr-info span{font-size:12.5px;font-weight:600;color:var(--mute)}
-.pr-pill{font:700 11px/1 system-ui;padding:4px 7px;border-radius:6px;color:#fff;margin-left:6px;vertical-align:middle}
+.pr-info b{display:flex;align-items:center;gap:6px;font-size:17px;min-width:0}
+.pr-info .pr-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;min-width:0;font-size:17px;font-weight:700;color:var(--ink)}
+.pr-info .pr-team{font-size:12.5px;font-weight:600;color:var(--mute);display:block}
+.pr-pill{flex:0 0 auto;white-space:nowrap;font:700 11px/1 system-ui;padding:4px 7px;border-radius:6px;color:#fff}
 .pr-proj{font-size:12px;font-weight:700;color:var(--accent);white-space:nowrap}
 .pr-summary{margin:12px 0 0;font-size:14.5px;line-height:1.6;color:var(--ink)}
 .pr-attrs{display:flex;flex-direction:column;gap:9px;margin-top:12px}
@@ -218,7 +219,7 @@ textarea{width:100%;height:200px;margin-top:10px;font:14px/1.4 ui-monospace,Menl
   <button data-s="rank" aria-pressed="true"><span>☰</span>Rankings</button>
   <button data-s="trade" aria-pressed="false"><span>⇄</span>Trade</button>
   <button data-s="ss" aria-pressed="false"><span>⇅</span>Start/Sit</button>
-  <button data-s="mock" aria-pressed="false"><span>▶</span>Mock Drafts</button>
+  <button data-s="updates" aria-pressed="false"><span>✎</span>Updates</button>
   <button data-s="more" aria-pressed="false"><span>⊞</span>More</button>
 </nav>
 <script>
@@ -638,9 +639,9 @@ function render(){
   topbar();
   G("tbar").hidden=!rk;G("srchw").hidden=!rk||com;G("mine").hidden=!rk||com;G("list").hidden=!rk;G("trade").hidden=!trd;G("ss").hidden=!ssv;G("mock").hidden=!mkd;G("more").hidden=!morev;G("updates").hidden=!updv;G("prospects").hidden=!prosv;G("settings").hidden=!st;
   var ps=G("ps");if(ps&&ps.options){[].forEach.call(ps.options,function(o){var bad=fmt==="dynasty"&&(o.value==="K"||o.value==="DEF");o.hidden=bad;o.disabled=bad});if(fmt==="dynasty"&&(ps.value==="K"||ps.value==="DEF"))ps.value="WR"}
-  G("ttl").textContent=rk?"Rankings":trd?"Trade Calculator":ssv?"Start/Sit":mkd?"Mock Drafts":morev?"More":updv?"Player Updates":prosv?"Prospects":"Settings";
+  G("ttl").textContent=rk?"Rankings":trd?"Trade Calculator":ssv?"Start/Sit":mkd?"Mock Drafts":morev?"More":updv?"Updates":prosv?"Prospects":"Settings";
   G("sub").textContent=trd?"Compare both sides of a trade using values from your rankings or the community average.":ssv?"Start/sit projections using PPR scoring, 4-point passing TDs, and 0.5 TE premium.":mkd?"Practice a redraft, dynasty startup, or rookie draft against computer teams that draft from your rankings.":morev?"Quick access to all fantasy tools and features.":updv?"Search any NFL player for an instant scouting report and outlook.":prosv?"Top NFL Draft prospects in consensus mock draft order.":com?"See the average ranking, or look at one person’s list.":st?"Manage your sync data and app settings.":"Drag ☰ or tap ▲ ▼ to reorder. Press and hold a player’s name to remove them. Use Edit tiers to move or add dividers. Positional tiers are separate from your overall tiers.";
-  var activeNav=(sec==="settings"||sec==="updates"||sec==="prospects")?"more":sec;
+  var activeNav=(sec==="settings"||sec==="mock"||sec==="prospects")?"more":sec;
   [].forEach.call(G("nav").children,function(b){b.setAttribute("aria-pressed",String(b.getAttribute("data-s")===activeNav))});
   G("pubbar").innerHTML=(rk&&!com)?pubHTML():"";
   G("list").className=q?"searching":"";
@@ -920,10 +921,10 @@ MK.addEventListener("click",function(e){var b=e.target.closest("button");if(!b||
 MK.addEventListener("change",function(e){var id=e.target.id,v=e.target.value;
   if(id==="mdT"){MD.teams=+v;if(MD.slot>MD.teams)MD.slot=1}else if(id==="mdR")MD.rounds=+v;else if(id==="mdS")MD.slot=+v;else if(id==="mdO")MD.ord=v;else if(id==="mdV")MD.vary=+v;else if(id==="mdF")MD.flex=+v;else return;mockRender()});
 MK.addEventListener("input",function(e){if(e.target.id==="mdq"){MD.q=e.target.value.trim();mdRefresh()}});
-/* ---- More grid (only Prospects, Player Updates, Settings) ---- */
+/* ---- More grid (Prospects, Mock Drafts, Settings) ---- */
 var MORE_ITEMS=[
 {id:"prospects",label:"Prospects",bg:"#e0f2fe",ic:"#0369a1",fn:function(){sec="prospects";PROS.pid=null;render();window.scrollTo(0,0)},svg:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v6c0 4.2-3.4 7.3-8 8-4.6-.7-8-3.8-8-8V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg>'},
-{id:"updates",label:"Player Updates",bg:"#e8f8ee",ic:"#2e7d32",fn:function(){sec="updates";render();window.scrollTo(0,0)},svg:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.2"/><path d="M4 19c0-2.8 2.5-4.8 6-4.8 1.1 0 2.1.2 3 .5"/><circle cx="17" cy="16" r="2.8"/><path d="M19.2 18.2L22 21"/></svg>'},
+{id:"mock",label:"Mock Drafts",bg:"#fef3c7",ic:"#b45309",fn:function(){sec="mock";render();window.scrollTo(0,0)},svg:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4V8z"/></svg>'},
 {id:"settings",label:"Settings",bg:"#eef2f6",ic:"#475569",fn:function(){sec="settings";render();window.scrollTo(0,0)},svg:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>'}
 ];
 function renderMore(){
@@ -1019,7 +1020,7 @@ async function ssFetchPlayerProps(season,week,events){
   if(!events||!events.length)return null;
   var propCacheTTL=5*24*60*60*1000;
   var props={},okCount=0,fetchedCount=0,cachedCount=0,lastLeft=null;
-  
+
   for(var i=0;i<events.length;i++){
     var eid=events[i].id;
     if(!eid)continue;
@@ -1036,22 +1037,17 @@ async function ssFetchPlayerProps(season,week,events){
       continue;
     }
     try{
-      var u="https://api.the-odds-api.com/v4/sports/americanfootball_nfl/events/"+encodeURIComponent(eid)+"/odds"
-        +"?apiKey="+encodeURIComponent(key)
-        +"&regions=us&markets=player_pass_yds,player_rush_yds,player_rec_yds,player_receptions"
-        +"&oddsFormat=american";
+      var u="https://api.the-odds-api.com/v4/sports/americanfootball_nfl/events/"+encodeURIComponent(eid)+"/odds?apiKey="+encodeURIComponent(key)+"&regions=us&markets=player_pass_yds,player_rush_yds,player_rec_yds,player_receptions&oddsFormat=american";
       var r=await fetch(u,{cache:"no-store"});
-      var l=r.headers.get("x-requests-remaining");
-      if(l!=null)lastLeft=l;
+      var left=r.headers.get("x-requests-remaining");
+      if(left!=null)lastLeft=left;
       if(!r.ok)continue;
       var data=await r.json();
       var bms=data.bookmakers||[];
-      var bm=bms.filter(function(b){return b.key==="draftkings"})[0]
-        ||bms.filter(function(b){return b.key==="fanduel"})[0]
-        ||bms[0];
+      var bm=bms.filter(function(b){return b.key==="draftkings"})[0]||bms.filter(function(b){return b.key==="fanduel"})[0]||bms[0];
       if(!bm)continue;
       var mks=bm.markets||[];
-      var eventProps={};
+      var evProps={};
       mks.forEach(function(m){
         (m.outcomes||[]).forEach(function(o){
           if(o.name!=="Over")return;
@@ -1059,30 +1055,21 @@ async function ssFetchPlayerProps(season,week,events){
           if(!pname)return;
           var line=+o.point;
           if(!isFinite(line))return;
-          if(!eventProps[pname])eventProps[pname]={};
-          eventProps[pname][m.key]=line;
+          if(!evProps[pname])evProps[pname]={};
+          evProps[pname][m.key]=line;
         });
       });
-      if(Object.keys(eventProps).length>0){
-        ssCacheSet(ck,eventProps);
-      }
+      if(Object.keys(evProps).length>0)ssCacheSet(ck,evProps);
       fetchedCount++;okCount++;
-      Object.keys(eventProps).forEach(function(pname){
+      Object.keys(evProps).forEach(function(pname){
         if(!props[pname])props[pname]={};
-        Object.keys(eventProps[pname]).forEach(function(mk){
-          props[pname][mk]=eventProps[pname][mk];
+        Object.keys(evProps[pname]).forEach(function(mk){
+          props[pname][mk]=evProps[pname][mk];
         });
       });
     }catch(e){}
   }
-  return{
-    props:props,
-    okCount:okCount,
-    eventCount:events.length,
-    fetchedCount:fetchedCount,
-    cachedCount:cachedCount,
-    remaining:lastLeft
-  };
+  return{props:props,okCount:okCount,eventCount:events.length,fetchedCount:fetchedCount,cachedCount:cachedCount,remaining:lastLeft};
 }
 
 /* --- Sleeper fetchers --- */
@@ -2262,81 +2249,84 @@ document.getElementById("updates").addEventListener("click",function(e){
   }
 });
 
-/* ---- Prospects ---- */
+/* ---- Prospects (2027 NFL Draft class) ---- */
 var PROS={pid:null};
 var PROSPECTS=[
-{n:"Fernando Mendoza",p:"QB",s:"Miami (FL)",proj:"Top 3 · Round 1",
- sum:"Mendoza has been one of the most efficient quarterbacks in the country, pairing a big arm with improved mobility and very good decision-making. He consistently pushes the ball downfield without turning it over and has looked comfortable operating both in structure and on the move.",
- g:[["Arm Strength",9.2],["Mobility",7.8],["Football IQ",9.0]]},
-{n:"Jeremiyah Love",p:"RB",s:"Notre Dame",proj:"Top 5 · Round 1",
- sum:"Love brings explosive home-run speed and elite acceleration to the backfield, with the vision to find creases and the balance to break through contact. He has also been a reliable receiving option out of the backfield and does a good job protecting the ball.",
- g:[["Top Speed",9.3],["Acceleration",9.4],["Vision",8.8],["Ball Security",8.9]]},
-{n:"Carnell Tate",p:"WR",s:"Ohio State",proj:"Top 10 · Round 1",
- sum:"Tate has been a polished, dependable outside receiver with smooth route running and strong hands. He separates at the top of routes, wins contested catches, and gives his quarterback a reliable target on critical downs.",
- g:[["Route Running",8.9],["Deep Threat",8.3],["Separation",8.6],["Catching",9.1]]},
-{n:"Jordyn Tyson",p:"WR",s:"Arizona State",proj:"Top 10 · Round 1",
- sum:"Tyson has been a dynamic downfield playmaker with excellent quickness and the ability to stack defenders. His route polish and ball skills have made him a matchup problem on the outside.",
- g:[["Route Running",8.6],["Deep Threat",8.9],["Separation",8.8],["Catching",8.7]]},
-{n:"Makai Lemon",p:"WR",s:"USC",proj:"Mid-Late 1st",
- sum:"Lemon has thrived as a high-volume slot and outside weapon, showing crisp route running, reliable hands, and strong run-after-catch ability. He consistently creates separation and competes well in traffic.",
- g:[["Route Running",9.0],["Deep Threat",8.0],["Separation",8.9],["Catching",8.8]]},
-{n:"Kenyon Sadiq",p:"TE",s:"Oregon",proj:"Mid-Late 1st",
- sum:"Sadiq has been a mismatch weapon at tight end, blending excellent athleticism with strong hands and improved blocking. He creates separation easily and gives offenses a real vertical presence in the middle of the field.",
- g:[["Route Running",8.3],["Blocking",7.5],["Separation",8.5],["Catching",8.6]]},
-{n:"Ty Simpson",p:"QB",s:"Alabama",proj:"Late 1st / Early 2nd",
- sum:"Simpson has shown good arm talent and poise, progressing through reads and making plays outside the pocket. He has been efficient and shown solid leadership, though consistency with accuracy under pressure is the next step.",
- g:[["Arm Strength",8.4],["Mobility",8.1],["Football IQ",8.5]]},
-{n:"Omar Cooper Jr.",p:"WR",s:"Indiana",proj:"Late 1st / Early 2nd",
- sum:"Cooper has been a reliable chain-mover with crisp routes and very dependable hands. He understands how to find soft spots in zone coverage and has been a consistent security blanket for his quarterback.",
- g:[["Route Running",8.7],["Deep Threat",7.9],["Separation",8.4],["Catching",8.9]]},
-{n:"Denzel Boston",p:"WR",s:"Washington",proj:"2nd Round",
- sum:"Boston has been a big-bodied perimeter receiver who wins with size and strong hands. He is a physical presence at the catch point and has shown the ability to make contested catches down the field.",
- g:[["Route Running",8.1],["Deep Threat",8.6],["Separation",8.0],["Catching",8.7]]},
-{n:"Jadarian Price",p:"RB",s:"Notre Dame",proj:"2nd Round",
- sum:"Price has been a quick, decisive runner with good vision and burst. He has shared backfield work but has consistently produced explosive plays and has shown reliable ball security.",
- g:[["Top Speed",8.7],["Acceleration",8.8],["Vision",8.6],["Ball Security",8.8]]},
-{n:"Jonah Coleman",p:"RB",s:"Washington",proj:"2nd Round",
- sum:"Coleman has been a tough, physical back with good vision and balance through contact. He also contributes as a receiver and has been dependable with the ball in his hands.",
- g:[["Top Speed",8.1],["Acceleration",8.3],["Vision",8.7],["Ball Security",8.7]]},
-{n:"KC Concepcion",p:"WR",s:"Texas A&M",proj:"2nd Round",
- sum:"Concepcion has been an electric athlete with the ball in his hands, showing strong run-after-catch ability and improving route detail. He can stretch the field and creates separation with quickness.",
- g:[["Route Running",8.2],["Deep Threat",8.5],["Separation",8.6],["Catching",8.2]]},
-{n:"Eli Stowers",p:"TE",s:"Vanderbilt",proj:"2nd Round",
- sum:"Stowers has been a fast, athletic move tight end who creates mismatches in the passing game. He runs good routes and has been a reliable target, while blocking has improved.",
- g:[["Route Running",8.2],["Blocking",7.4],["Separation",8.4],["Catching",8.5]]},
-{n:"De’Zhaun Stribling",p:"WR",s:"Ole Miss",proj:"2nd-3rd Round",
- sum:"Stribling has been a productive outside receiver with good size and deep speed. He tracks the ball well and has shown the ability to win downfield and make tough catches.",
- g:[["Route Running",8.0],["Deep Threat",8.7],["Separation",8.1],["Catching",8.3]]},
-{n:"Emmett Johnson",p:"RB",s:"Nebraska",proj:"3rd Round",
- sum:"Johnson has been a patient, one-cut runner with good vision and enough burst to break off chunks. He has also shown soft hands as a receiver and protects the ball well.",
- g:[["Top Speed",8.2],["Acceleration",8.4],["Vision",8.6],["Ball Security",8.8]]},
-{n:"Chris Bell",p:"WR",s:"Louisville",proj:"2nd-3rd Round",
- sum:"Bell has been a physical receiver with strong hands and good body control. He runs solid routes, wins in traffic, and has been a reliable weapon on third downs.",
- g:[["Route Running",8.2],["Deep Threat",8.0],["Separation",8.1],["Catching",8.6]]},
-{n:"Germie Bernard",p:"WR",s:"Alabama",proj:"3rd Round",
- sum:"Bernard has been a smooth route runner with good quickness and dependable hands. He consistently finds ways to get open and has been a reliable chain-mover.",
- g:[["Route Running",8.5],["Deep Threat",7.8],["Separation",8.4],["Catching",8.6]]},
-{n:"Terrance Ferguson",p:"TE",s:"Oregon",proj:"2nd-3rd Round",
- sum:"Ferguson has been a well-rounded tight end with good size, reliable hands, and solid blocking. He has been a dependable intermediate target and holds up well in the run game.",
- g:[["Route Running",8.0],["Blocking",8.1],["Separation",7.9],["Catching",8.4]]},
-{n:"Cole Payton",p:"QB",s:"North Dakota State",proj:"3rd Round",
- sum:"Payton has been an intriguing small-school quarterback with a strong arm and impressive athleticism. He has been efficient and productive, though he will need to adjust to the speed of the NFL.",
- g:[["Arm Strength",8.3],["Mobility",8.6],["Football IQ",8.0]]},
-{n:"Chris Brazzell II",p:"WR",s:"Tennessee",proj:"3rd Round",
- sum:"Brazzell has been a tall, long-striding receiver with good deep speed and ball-tracking ability. He has been a vertical threat and has shown improvement in route detail.",
- g:[["Route Running",7.8],["Deep Threat",8.8],["Separation",8.0],["Catching",8.2]]},
-{n:"Eli Heidenreich",p:"RB",s:"Navy",proj:"3rd-4th Round",
- sum:"Heidenreich has been a versatile, productive runner with good vision and reliable hands. He has shown the ability to contribute in multiple ways and takes care of the football.",
- g:[["Top Speed",8.0],["Acceleration",8.2],["Vision",8.5],["Ball Security",8.9]]},
-{n:"Elijah Sarratt",p:"WR",s:"Indiana",proj:"3rd-4th Round",
- sum:"Sarratt has been a dependable, physical receiver with strong hands and good contested-catch ability. He runs smart routes and has been a consistent producer.",
- g:[["Route Running",8.2],["Deep Threat",7.7],["Separation",8.0],["Catching",8.7]]},
-{n:"Caleb Douglas",p:"WR",s:"Texas Tech",proj:"4th Round",
- sum:"Douglas has been a big-bodied receiver who wins with size and catch radius. He has good ball skills and has been effective in the red zone and on contested throws.",
- g:[["Route Running",7.7],["Deep Threat",8.2],["Separation",7.8],["Catching",8.5]]},
-{n:"Max Klare",p:"TE",s:"Ohio State",proj:"3rd-4th Round",
- sum:"Klare has been a reliable receiving tight end with good hands and route feel. He finds open space and has been a dependable check-down and intermediate option.",
- g:[["Route Running",8.0],["Blocking",7.6],["Separation",8.1],["Catching",8.6]]}
+{n:"Jeremiah Smith",p:"WR",s:"Ohio State",proj:"Top 5 · Round 1",
+ sum:"Smith is the headliner of the 2027 class — a big, smooth receiver with elite body control, strong hands, and the route polish to win at every level. He projects as a true WR1 and a top-five pick.",
+ g:[["Route Running",9.3],["Deep Threat",9.1],["Separation",9.2],["Catching",9.4]]},
+{n:"Dylan Raiola",p:"QB",s:"Nebraska",proj:"Top 10 · Round 1",
+ sum:"Raiola is a strong-armed pocket passer with good anticipation and improving mobility. He processes quickly and can make every throw, though consistency under pressure is the next step.",
+ g:[["Arm Strength",9.2],["Mobility",8.2],["Football IQ",9.0]]},
+{n:"Charlie Becker",p:"TE",s:"Indiana",proj:"Top 15 · Round 1",
+ sum:"Becker is a big, athletic move tight end with soft hands and surprising run-after-catch ability. He creates mismatches in the passing game and has improved as a blocker.",
+ g:[["Route Running",8.6],["Blocking",8.0],["Separation",8.7],["Catching",9.1]]},
+{n:"Nick Marsh",p:"WR",s:"Michigan State",proj:"Top 20 · Round 1",
+ sum:"Marsh is a polished route runner with reliable hands and strong contested-catch skills. He wins with technique and physicality and has been a consistent chain-mover.",
+ g:[["Route Running",9.0],["Deep Threat",8.5],["Separation",8.8],["Catching",9.0]]},
+{n:"Elijah Baugh",p:"TE",s:"Texas A&M",proj:"Top 25 · Round 1",
+ sum:"Baugh is an athletic seam threat with good ball skills and a growing route tree. He is still developing as a blocker but offers real upside as a receiving tight end.",
+ g:[["Route Running",8.5],["Blocking",7.8],["Separation",8.6],["Catching",8.9]]},
+{n:"Julian Sayin",p:"QB",s:"Ohio State",proj:"Top 30 · Round 1",
+ sum:"Sayin is an accurate, quick-processing quarterback with good pocket presence and timing. He distributes the ball well and has shown poise in big moments.",
+ g:[["Arm Strength",8.8],["Mobility",8.3],["Football IQ",9.1]]},
+{n:"Cam Coleman",p:"WR",s:"Auburn",proj:"Top 30 · Round 1",
+ sum:"Coleman is a long strider with elite ball-tracking and red-zone ability. He stretches the field and wins downfield with size and body control.",
+ g:[["Route Running",8.5],["Deep Threat",9.0],["Separation",8.4],["Catching",8.9]]},
+{n:"Ryan Williams",p:"WR",s:"Alabama",proj:"Top 30 · Round 1",
+ sum:"Williams is an explosive playmaker with elite separation quickness and big-play ability. He is dangerous after the catch and can take the top off a defense.",
+ g:[["Route Running",8.8],["Deep Threat",9.2],["Separation",9.1],["Catching",8.8]]},
+{n:"DJ Lagway",p:"QB",s:"Florida",proj:"Top 40 · Round 1-2",
+ sum:"Lagway is a big-armed, athletic quarterback with standout playmaking ability. He can extend plays and throw off-platform, though decision-making and accuracy remain areas to refine.",
+ g:[["Arm Strength",9.0],["Mobility",8.8],["Football IQ",8.2]]},
+{n:"Justice Haynes",p:"RB",s:"Michigan",proj:"Top 40 · Round 1-2",
+ sum:"Haynes is a decisive, physical runner with good vision and balance through contact. He also contributes as a receiver and has shown reliable ball security.",
+ g:[["Top Speed",8.6],["Acceleration",8.5],["Vision",8.8],["Ball Security",8.9]]},
+{n:"Cedric Baxter Jr.",p:"RB",s:"Texas",proj:"Top 50 · Round 2",
+ sum:"Baxter is a well-rounded back with good size, vision, and receiving ability. He runs with patience and power and has been productive when healthy.",
+ g:[["Top Speed",8.4],["Acceleration",8.4],["Vision",8.7],["Ball Security",8.7]]},
+{n:"Ryan Wingo",p:"WR",s:"Texas",proj:"Top 50 · Round 2",
+ sum:"Wingo is a smooth, athletic receiver with good size and deep speed. He tracks the ball well and has the tools to develop into a complete outside threat.",
+ g:[["Route Running",8.4],["Deep Threat",8.8],["Separation",8.5],["Catching",8.5]]},
+{n:"Nyckoles Harbor",p:"WR",s:"South Carolina",proj:"Top 60 · Round 2",
+ sum:"Harbor is an elite athlete with rare speed and size. He is still developing as a route runner but offers enormous upside as a field-stretching weapon.",
+ g:[["Route Running",7.8],["Deep Threat",9.3],["Separation",8.3],["Catching",8.0]]},
+{n:"Bryant Wesco Jr.",p:"WR",s:"Clemson",proj:"Top 60 · Round 2",
+ sum:"Wesco is a long, athletic receiver with good hands and body control. He has shown the ability to make plays downfield and in traffic.",
+ g:[["Route Running",8.3],["Deep Threat",8.7],["Separation",8.4],["Catching",8.6]]},
+{n:"Jadan Baugh",p:"RB",s:"Florida",proj:"Top 70 · Round 2-3",
+ sum:"Baugh is a tough, compact runner with good vision and balance. He runs through contact and has shown reliable hands out of the backfield.",
+ g:[["Top Speed",8.2],["Acceleration",8.3],["Vision",8.5],["Ball Security",8.7]]},
+{n:"Taylor Tatum",p:"RB",s:"Oklahoma",proj:"Top 70 · Round 2-3",
+ sum:"Tatum is a versatile back with good burst and receiving ability. He can contribute on all three downs and has shown big-play potential.",
+ g:[["Top Speed",8.5],["Acceleration",8.5],["Vision",8.3],["Ball Security",8.5]]},
+{n:"Nate Frazier",p:"RB",s:"Georgia",proj:"Top 80 · Round 3",
+ sum:"Frazier is a compact, decisive runner with good vision and burst. He has been productive in a crowded backfield and protects the ball well.",
+ g:[["Top Speed",8.3],["Acceleration",8.4],["Vision",8.5],["Ball Security",8.6]]},
+{n:"Luke Hasz",p:"TE",s:"Ole Miss",proj:"Top 80 · Round 3",
+ sum:"Hasz is a reliable receiving tight end with good hands and route feel. He finds open space and has been a dependable intermediate option.",
+ g:[["Route Running",8.2],["Blocking",7.8],["Separation",8.2],["Catching",8.7]]},
+{n:"Duce Robinson",p:"TE",s:"USC",proj:"Top 90 · Round 3",
+ sum:"Robinson is a big, athletic tight end with excellent size and catch radius. He creates mismatches in the passing game and has improved as a blocker.",
+ g:[["Route Running",8.1],["Blocking",7.6],["Separation",8.3],["Catching",8.6]]},
+{n:"Daylan McCutcheon",p:"WR",s:"Florida State",proj:"Top 90 · Round 3",
+ sum:"McCutcheon is a quick, shifty receiver with good separation ability. He is a reliable target in the short and intermediate game and competes well after the catch.",
+ g:[["Route Running",8.4],["Deep Threat",7.9],["Separation",8.6],["Catching",8.5]]},
+{n:"LaNorris Sellers",p:"QB",s:"South Carolina",proj:"Top 100 · Round 3",
+ sum:"Sellers is a big, athletic quarterback with a strong arm and impressive mobility. He is a threat as a runner and has shown flashes as a passer, but consistency is the key.",
+ g:[["Arm Strength",8.8],["Mobility",9.0],["Football IQ",8.0]]},
+{n:"Jacory Barney Jr.",p:"WR",s:"Nebraska",proj:"Top 100 · Round 3-4",
+ sum:"Barney is a fast, versatile receiver who can win vertically and after the catch. He is a big-play threat and has shown good hands.",
+ g:[["Route Running",8.2],["Deep Threat",8.7],["Separation",8.5],["Catching",8.4]]},
+{n:"Quintrevion Wisner",p:"RB",s:"Texas",proj:"Top 100 · Round 3-4",
+ sum:"Wisner is a patient, one-cut runner with good vision and enough burst to break off chunks. He has also shown soft hands as a receiver.",
+ g:[["Top Speed",8.2],["Acceleration",8.3],["Vision",8.6],["Ball Security",8.7]]},
+{n:"Jaden Reddell",p:"TE",s:"Georgia",proj:"Top 120 · Round 4",
+ sum:"Reddell is an athletic tight end with good size and hands. He is a developing route runner with upside as a receiving threat.",
+ g:[["Route Running",7.9],["Blocking",7.7],["Separation",8.0],["Catching",8.5]]},
+{n:"Gatlin Bair",p:"WR",s:"Oregon",proj:"Top 120 · Round 4",
+ sum:"Bair is a fast, long-striding receiver with good ball-tracking ability. He is a vertical threat with developmental upside.",
+ g:[["Route Running",7.9],["Deep Threat",8.8],["Separation",8.1],["Catching",8.3]]}
 ];
 function renderProspects(){
   var el=document.getElementById("prospects");if(!el)return;
@@ -2344,8 +2334,8 @@ function renderProspects(){
     var x=PROSPECTS[PROS.pid];if(!x){PROS.pid=null;renderProspects();return}
     var h='<button class="sec pr-back" id="prback">← Back to Prospects</button>';
     h+='<div class="pr-card"><div class="pr-head"><div class="pr-rank">'+(PROS.pid+1)+'</div>'
-      +'<div class="pr-info"><b>'+esc(x.n)+'<span class="pr-pill" style="background:var(--'+x.p+')">'+x.p+'</span></b>'
-      +'<span>'+esc(x.s)+'</span></div><div class="pr-proj">'+esc(x.proj)+'</div></div>';
+      +'<div class="pr-info"><b><span class="pr-nm">'+esc(x.n)+'</span><span class="pr-pill" style="background:var(--'+x.p+')">'+esc(x.p)+'</span></b>'
+      +'<span class="pr-team">'+esc(x.s)+'</span></div><div class="pr-proj">'+esc(x.proj)+'</div></div>';
     h+='<p class="pr-summary">'+esc(x.sum)+'</p>';
     h+='<div class="pr-attrs">'+x.g.map(function(g){
       var val=g[1];
@@ -2353,11 +2343,11 @@ function renderProspects(){
     }).join("")+'</div></div>';
     el.innerHTML=h;return;
   }
-  var h2='<div class="ssnote">Consensus 2026 NFL Draft offensive prospects in typical mock draft order. Tap a prospect for a season summary and attribute grades out of 10.</div>';
+  var h2='<div class="ssnote">Top prospects projected to enter the 2027 NFL Draft. Tap a prospect for a season summary and attribute grades out of 10.</div>';
   h2+=PROSPECTS.map(function(x,i){
     return'<button class="pr-card" data-prid="'+i+'" style="display:block;width:100%;text-align:left;cursor:pointer"><div class="pr-head"><div class="pr-rank">'+(i+1)+'</div>'
-      +'<div class="pr-info"><b>'+esc(x.n)+'<span class="pr-pill" style="background:var(--'+x.p+')">'+x.p+'</span></b>'
-      +'<span>'+esc(x.s)+'</span></div><div class="pr-proj">'+esc(x.proj)+'</div></div></button>';
+      +'<div class="pr-info"><b><span class="pr-nm">'+esc(x.n)+'</span><span class="pr-pill" style="background:var(--'+x.p+')">'+esc(x.p)+'</span></b>'
+      +'<span class="pr-team">'+esc(x.s)+'</span></div><div class="pr-proj">'+esc(x.proj)+'</div></div></button>';
   }).join("");
   el.innerHTML=h2;
 }
