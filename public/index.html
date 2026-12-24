@@ -166,11 +166,11 @@ textarea{width:100%;height:200px;margin-top:10px;font:14px/1.4 ui-monospace,Menl
 .pr-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}
 .pr-back{margin-bottom:12px}
 .pr-head{display:flex;align-items:center;gap:12px}
-.pr-rank{font:700 26px/1 "Barlow Condensed","Arial Narrow",sans-serif;min-width:36px;text-align:center;color:var(--accent)}
+.pr-rank{font:700 26px/1 "Barlow Condensed","Arial Narrow",sans-serif;min-width:36px;text-align:center;color:var(--accent);flex:none}
 .pr-info{flex:1;min-width:0}
-.pr-info b{display:flex;align-items:center;gap:6px;font-size:17px;min-width:0}
-.pr-info .pr-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;min-width:0;font-size:17px;font-weight:700;color:var(--ink)}
-.pr-info .pr-team{font-size:12.5px;font-weight:600;color:var(--mute);display:block}
+.pr-info b{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:17px;min-width:0}
+.pr-info .pr-nm{flex:1 1 auto;min-width:0;font-size:17px;font-weight:700;color:var(--ink);white-space:normal;word-break:break-word;line-height:1.15;overflow:visible;text-overflow:clip}
+.pr-info .pr-team{font-size:12.5px;font-weight:600;color:var(--mute);display:block;margin-top:2px}
 .pr-pill{flex:0 0 auto;white-space:nowrap;font:700 11px/1 system-ui;padding:4px 7px;border-radius:6px;color:#fff}
 .pr-proj{font-size:12px;font-weight:700;color:var(--accent);white-space:nowrap}
 .pr-summary{margin:12px 0 0;font-size:14.5px;line-height:1.6;color:var(--ink)}
@@ -181,6 +181,23 @@ textarea{width:100%;height:200px;margin-top:10px;font:14px/1.4 ui-monospace,Menl
 .pr-attr-top b{font-weight:700}
 .pr-bar{height:7px;border-radius:99px;background:var(--line);overflow:hidden}
 .pr-bar i{display:block;height:100%;border-radius:99px;background:var(--accent)}
+.pr-ov-badge{flex:none;font:700 20px/1 "Barlow Condensed","Arial Narrow",sans-serif;color:var(--accent);min-width:40px;text-align:right}
+.pr-ov-big{text-align:right;line-height:1;flex:none}
+.pr-ov-big b{font:700 32px/1 "Barlow Condensed","Arial Narrow",sans-serif;color:var(--accent);display:block}
+.pr-ov-big span{font-size:10.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.pros-row{cursor:pointer}
+.pros-row .nm b{white-space:normal;word-break:break-word;overflow:visible;text-overflow:clip;line-height:1.2}
+/* ---- Game Totals ---- */
+.gt-list{display:flex;flex-direction:column;gap:8px;padding-bottom:8px}
+.gt-item{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;transition:border-color .15s}
+.gt-item.open{border-color:#f0670f;box-shadow:0 0 0 1px #f0670f inset}
+.gt-main{display:flex;align-items:center;gap:10px}
+.gt-rk{width:22px;text-align:right;color:var(--mute);font-weight:600;font-size:13px;flex:none}
+.gt-match{flex:0 0 36%;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gt-track{flex:1;height:20px;border-radius:6px;background:color-mix(in srgb,var(--ink) 12%,var(--bg));overflow:hidden}
+.gt-fill{height:100%;border-radius:6px}
+.gt-total{width:44px;text-align:right;font-weight:700;font-size:15px;flex:none}
+.gt-detail{margin-top:7px;font-size:12px;color:var(--mute);padding-left:32px}
 </style>
 </head>
 <body>
@@ -196,6 +213,7 @@ textarea{width:100%;height:200px;margin-top:10px;font:14px/1.4 ui-monospace,Menl
   <div id="more" hidden></div>
   <div id="updates" hidden></div>
   <div id="prospects" hidden></div>
+  <div id="gametotals" hidden></div>
   <div id="settings" hidden></div>
   <div id="mine">
     <div class="add">
@@ -579,7 +597,7 @@ function pubHTML(){
 }
 function renderSettings(){
   var G=function(i){return document.getElementById(i)},trd=sec==="settings";
-  G("tbar").hidden=true;G("srchw").hidden=true;G("mine").hidden=true;G("list").hidden=true;G("trade").hidden=true;G("ss").hidden=true;G("mock").hidden=true;G("more").hidden=true;G("updates").hidden=true;G("prospects").hidden=true;
+  G("tbar").hidden=true;G("srchw").hidden=true;G("mine").hidden=true;G("list").hidden=true;G("trade").hidden=true;G("ss").hidden=true;G("mock").hidden=true;G("more").hidden=true;G("updates").hidden=true;G("prospects").hidden=true;G("gametotals").hidden=true;
   G("settings").hidden=!trd;
   [].forEach.call(G("nav").children,function(b){b.setAttribute("aria-pressed",String(b.getAttribute("data-s")==="more"))});
   if(!trd)return;
@@ -634,19 +652,20 @@ function renderSettings(){
   G("settings").innerHTML=h+'</div>';
 }
 function render(){
-  var G=function(i){return document.getElementById(i)},rk=sec==="rank",com=rk&&fmt==="community",trd=sec==="trade",ssv=sec==="ss",mkd=sec==="mock",morev=sec==="more",updv=sec==="updates",prosv=sec==="prospects",st=sec==="settings";
+  var G=function(i){return document.getElementById(i)},rk=sec==="rank",com=rk&&fmt==="community",trd=sec==="trade",ssv=sec==="ss",mkd=sec==="mock",morev=sec==="more",updv=sec==="updates",prosv=sec==="prospects",gtv=sec==="gametotals",st=sec==="settings";
   if(rk&&!com)players=S[fmt];
   topbar();
-  G("tbar").hidden=!rk;G("srchw").hidden=!rk||com;G("mine").hidden=!rk||com;G("list").hidden=!rk;G("trade").hidden=!trd;G("ss").hidden=!ssv;G("mock").hidden=!mkd;G("more").hidden=!morev;G("updates").hidden=!updv;G("prospects").hidden=!prosv;G("settings").hidden=!st;
+  G("tbar").hidden=!rk;G("srchw").hidden=!rk||com;G("mine").hidden=!rk||com;G("list").hidden=!rk;G("trade").hidden=!trd;G("ss").hidden=!ssv;G("mock").hidden=!mkd;G("more").hidden=!morev;G("updates").hidden=!updv;G("prospects").hidden=!prosv;G("gametotals").hidden=!gtv;G("settings").hidden=!st;
   var ps=G("ps");if(ps&&ps.options){[].forEach.call(ps.options,function(o){var bad=fmt==="dynasty"&&(o.value==="K"||o.value==="DEF");o.hidden=bad;o.disabled=bad});if(fmt==="dynasty"&&(ps.value==="K"||ps.value==="DEF"))ps.value="WR"}
-  G("ttl").textContent=rk?"Rankings":trd?"Trade Calculator":ssv?"Start/Sit":mkd?"Mock Drafts":morev?"More":updv?"Updates":prosv?"Prospects":"Settings";
-  G("sub").textContent=trd?"Compare both sides of a trade using values from your rankings or the community average.":ssv?"Start/sit projections using PPR scoring, 4-point passing TDs, and 0.5 TE premium.":mkd?"Practice a redraft, dynasty startup, or rookie draft against computer teams that draft from your rankings.":morev?"Quick access to all fantasy tools and features.":updv?"Search any NFL player for an instant scouting report and outlook.":prosv?"Top NFL Draft prospects in consensus mock draft order.":com?"See the average ranking, or look at one person’s list.":st?"Manage your sync data and app settings.":"Drag ☰ or tap ▲ ▼ to reorder. Press and hold a player’s name to remove them. Use Edit tiers to move or add dividers. Positional tiers are separate from your overall tiers.";
-  var activeNav=(sec==="settings"||sec==="mock"||sec==="prospects")?"more":sec;
+  G("ttl").textContent=rk?"Rankings":trd?"Trade Calculator":ssv?"Start/Sit":mkd?"Mock Drafts":morev?"More":updv?"Updates":prosv?"Prospects":gtv?"Game Totals":"Settings";
+  G("sub").textContent=trd?"Compare both sides of a trade using values from your rankings or the community average.":ssv?"Start/sit projections using PPR scoring, 4-point passing TDs, and 0.5 TE premium.":mkd?"Practice a redraft, dynasty startup, or rookie draft against computer teams that draft from your rankings.":morev?"Quick access to all fantasy tools and features.":updv?"Search any NFL player for an instant scouting report and outlook.":prosv?"2027 dynasty rookie class ranked by dynasty value.":gtv?"Live NFL game totals and spreads, updated automatically each week.":com?"See the average ranking, or look at one person’s list.":st?"Manage your sync data and app settings.":"Drag ☰ or tap ▲ ▼ to reorder. Press and hold a player’s name to remove them. Use Edit tiers to move or add dividers. Positional tiers are separate from your overall tiers.";
+  var activeNav=(sec==="settings"||sec==="mock"||sec==="prospects"||sec==="gametotals")?"more":sec;
   [].forEach.call(G("nav").children,function(b){b.setAttribute("aria-pressed",String(b.getAttribute("data-s")===activeNav))});
   G("pubbar").innerHTML=(rk&&!com)?pubHTML():"";
   G("list").className=q?"searching":"";
   G("list").innerHTML=rk?(com?comHTML():mineHTML()):"";
   if(trd)tradeRender();if(ssv)ssRender();if(mkd)mockRender();if(morev)renderMore();if(updv)renderUpdates();if(prosv)renderProspects();if(st)renderSettings();
+  if(gtv){gtRender();gtAutoStart();}else{gtAutoStop();}
 }
 function swap(a,b){var t=players[a];players[a]=players[b];players[b]=t}
 document.getElementById("fmt").onclick=function(e){var b=e.target.closest("button");if(!b)return;
@@ -852,9 +871,14 @@ function mdName(t){return t===MD.slot-1?"You":"Team "+(t+1)}
 function mdTeam(i){var r=Math.floor(i/MD.teams),p=i%MD.teams;return(MD.ord==="snake"&&r%2)?MD.teams-1-p:p}
 function mdDone(){return MD.picks.length>=MD.teams*MD.rounds}
 function mdPool(){
-  var a=[];(MD.type==="redraft"?S.redraft:S.dynasty).forEach(function(p){if(!p.tier)a.push({id:p.pos+"|"+p.name,pos:p.pos,name:p.name})});
-  if(MD.type==="rookie"){a=a.filter(function(x){return ROOKIE[x.id]});RKN.forEach(function(r){var id=r[0]+"|"+r[1];if(!a.some(function(x){return x.id===id}))a.push({id:id,pos:r[0],name:r[1]})})}
-  return a}
+  var a=[];
+  if(MD.type==="rookie"){
+    PROS.list.forEach(function(p){a.push({id:p.p+"|"+p.n,pos:p.p,name:p.n});});
+    return a;
+  }
+  (MD.type==="redraft"?S.redraft:S.dynasty).forEach(function(p){if(!p.tier)a.push({id:p.pos+"|"+p.name,pos:p.pos,name:p.name})});
+  return a;
+}
 function mdAvail(){var tk={};MD.picks.forEach(function(p){tk[p.id]=1});return MD.pool.filter(function(x){return!tk[x.id]})}
 function mdOk(t,x,rd){var c={};MD.picks.forEach(function(p){if(p.team===t){var ps=p.id.split("|")[0];c[ps]=(c[ps]||0)+1}});
   if(MD.flex&&isFlex(x.pos)){var fl=(c.FLEX||0)+1;if(fl>=MD.flex+1)return false;c.FLEX=fl}
@@ -878,7 +902,7 @@ function mockSetup(){
   +'<div class="mrow"><label>Draft order</label>'+sel("mdO",[["snake","Snake"],["linear","Linear"]],MD.ord)+'</div>'
   +'<div class="mrow"><label>Flex spots</label>'+sel("mdF",[[0,"None"],[1,"1 FLEX"],[2,"2 FLEX"]],MD.flex)+'</div>'
   +'<div class="mrow"><label>Computer picks</label>'+sel("mdV",[[0,"Stick to my rankings"],[1,"Some variety"],[2,"Lots of variety"]],MD.vary)+'</div>'
-  +'<p class="sub">'+(MD.type==="redraft"?"Players come from your Redraft rankings, including kickers and defenses.":MD.type==="startup"?"Players come from your Dynasty rankings.":"Players are the 2026 rookies, ranked in your Dynasty order. The rookie pool is small, so rounds are capped to what it can fill.")+'</p>'
+  +'<p class="sub">'+(MD.type==="redraft"?"Players come from your Redraft rankings, including kickers and defenses.":MD.type==="startup"?"Players come from your Dynasty rankings.":"Players are the 2027 rookies from your Prospects list, in your prospect order. The rookie pool is small, so rounds are capped to what it can fill.")+'</p>'
   +'<button class="pri" data-md="start" style="width:100%">Start mock draft</button></div>'}
 function mockRender(){var el=document.getElementById("mock");if(MD.on)mdFrame();else el.innerHTML=mockSetup()}
 function mdFrame(){document.getElementById("mock").innerHTML='<div class="verdict" id="mdhd"></div><div class="fmt" id="mdtabs"></div>'+(MD.tab==="avail"?'<div class="tabs" id="mdpos"></div><div class="srchw"><input id="mdq" type="search" placeholder="Search available players" autocomplete="off" value="'+esc(MD.q)+'"></div>':"")+'<div id="mdl"></div>';mdRefresh()}
@@ -921,10 +945,11 @@ MK.addEventListener("click",function(e){var b=e.target.closest("button");if(!b||
 MK.addEventListener("change",function(e){var id=e.target.id,v=e.target.value;
   if(id==="mdT"){MD.teams=+v;if(MD.slot>MD.teams)MD.slot=1}else if(id==="mdR")MD.rounds=+v;else if(id==="mdS")MD.slot=+v;else if(id==="mdO")MD.ord=v;else if(id==="mdV")MD.vary=+v;else if(id==="mdF")MD.flex=+v;else return;mockRender()});
 MK.addEventListener("input",function(e){if(e.target.id==="mdq"){MD.q=e.target.value.trim();mdRefresh()}});
-/* ---- More grid (Prospects, Mock Drafts, Settings) ---- */
+/* ---- More grid (Prospects, Mock Drafts, Game Totals, Settings) ---- */
 var MORE_ITEMS=[
 {id:"prospects",label:"Prospects",bg:"#e0f2fe",ic:"#0369a1",fn:function(){sec="prospects";PROS.pid=null;render();window.scrollTo(0,0)},svg:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v6c0 4.2-3.4 7.3-8 8-4.6-.7-8-3.8-8-8V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg>'},
 {id:"mock",label:"Mock Drafts",bg:"#fef3c7",ic:"#b45309",fn:function(){sec="mock";render();window.scrollTo(0,0)},svg:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4V8z"/></svg>'},
+{id:"gametotals",label:"Game Totals",bg:"#fef9c3",ic:"#a16207",fn:function(){sec="gametotals";render();window.scrollTo(0,0)},svg:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M8 4v16M16 4v16"/></svg>'},
 {id:"settings",label:"Settings",bg:"#eef2f6",ic:"#475569",fn:function(){sec="settings";render();window.scrollTo(0,0)},svg:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>'}
 ];
 function renderMore(){
@@ -938,6 +963,103 @@ document.getElementById("more").addEventListener("click",function(e){
   var it=MORE_ITEMS[+b.getAttribute("data-more")];if(!it||!it.fn)return;
   it.fn();
 });
+/* ---- Game Totals ---- */
+var GT={data:null,open:null,timer:null};
+function gtTeamShort(abbr){var f=SS_FULLNAME[abbr]||abbr;var w=String(f).split(/\s+/);return w[w.length-1];}
+function gtColor(t){if(t>=48)return "#2f9e44";if(t>=42)return "#f0670f";return "#c92a2a";}
+async function gtFetch(force){
+  var key=ssOddsKey();
+  if(!key)throw new Error("No odds API key. Add one in the Start/Sit tab.");
+  var ck="gt_"+new Date().toISOString().slice(0,10)+"_"+key.slice(0,8);
+  if(!force){var c=ssCacheGet(ck,10*60*1000);if(c)return c;}
+  var u="https://api.the-odds-api.com/v4/sports/americanfootball_nfl/odds/?apiKey="+encodeURIComponent(key)+"&regions=us&markets=spreads,totals&oddsFormat=american";
+  var r=await fetch(u,{cache:"no-store"});
+  if(!r.ok)throw new Error("Odds API HTTP "+r.status);
+  var arr=await r.json();
+  var games=[];
+  (arr||[]).forEach(function(ev){
+    var h=ssAbbr(ev.home_team),a=ssAbbr(ev.away_team);if(!h||!a)return;
+    var bms=ev.bookmakers||[];
+    var bm=bms.filter(function(b){return b.key==="draftkings"})[0]||bms.filter(function(b){return b.key==="fanduel"})[0]||bms[0];
+    if(!bm)return;
+    var mks=bm.markets||[];
+    var sp=mks.filter(function(m){return m.key==="spreads"})[0],to=mks.filter(function(m){return m.key==="totals"})[0];
+    if(!sp||!to)return;
+    var total=null,spreadH=null;
+    (to.outcomes||[]).forEach(function(o){if(total==null)total=+o.point;});
+    (sp.outcomes||[]).forEach(function(o){if(ssAbbr(o.name)===h)spreadH=+o.point;});
+    if(total==null||spreadH==null||!isFinite(total)||!isFinite(spreadH))return;
+    var impH=total/2-spreadH/2,impA=total-impH;
+    games.push({home:h,away:a,kickoff:ev.commence_time,total:total,spreadH:spreadH,impH:impH,impA:impA,book:bm.title||bm.key});
+  });
+  games.sort(function(x,y){return y.total-x.total||new Date(x.kickoff)-new Date(y.kickoff);});
+  var out={games:games,fetched:Date.now()};
+  ssCacheSet(ck,out);
+  return out;
+}
+function gtRender(force){
+  var el=document.getElementById("gametotals");if(!el)return;
+  if(!ssOddsKey()){
+    el.innerHTML='<div class="empty">Add an odds API key in the Start/Sit tab to see live game totals.</div>';
+    return;
+  }
+  if(!GT.data)el.innerHTML='<div class="empty">Loading game totals…</div>';
+  gtFetch(force).then(function(d){GT.data=d;gtDraw();}).catch(function(e){
+    if(!GT.data)el.innerHTML='<div class="empty">Could not load game totals: '+esc(String(e.message||e))+'</div>';
+    else gtDraw();
+  });
+}
+function gtDraw(){
+  var el=document.getElementById("gametotals");if(!el||!GT.data)return;
+  var games=GT.data.games||[];
+  var max=0;games.forEach(function(g){if(g.total>max)max=g.total;});
+  if(!max)max=50;
+  var h='<div class="ssnote">Live NFL game totals, updated automatically each week and as lines move. Tap a game for implied team totals and the spread.</div>';
+  h+='<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center"><button class="sec" id="gtrefresh">Refresh lines</button><span class="sub" style="margin:0">'+(GT.data.fetched?'Updated '+esc(new Date(GT.data.fetched).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})):"")+'</span></div>';
+  if(!games.length){h+='<div class="empty">No NFL games found right now.</div>';el.innerHTML=h;bindGt();return;}
+  h+='<div class="gt-list">';
+  games.forEach(function(g,i){
+    var open=GT.open===i;
+    var homeShort=gtTeamShort(g.home),awayShort=gtTeamShort(g.away);
+    var col=gtColor(g.total);
+    var w=Math.max(4,Math.min(100,(g.total/max)*100));
+    var fav=null,sp=0;
+    if(g.spreadH<0){fav=homeShort;sp=Math.abs(g.spreadH);}
+    else if(g.spreadH>0){fav=awayShort;sp=Math.abs(g.spreadH);}
+    var detail=awayShort+' implied '+g.impA.toFixed(1)+' • '+homeShort+' implied '+g.impH.toFixed(1)+(fav?(' • '+fav+' favored by '+sp.toFixed(1)):' • Pick\'em');
+    h+='<div class="gt-item'+(open?' open':'')+'" data-gti="'+i+'">'
+      +'<div class="gt-main">'
+      +'<div class="gt-rk">'+(i+1)+'</div>'
+      +'<div class="gt-match">'+esc(awayShort)+' @ '+esc(homeShort)+'</div>'
+      +'<div class="gt-track"><div class="gt-fill" style="width:'+w.toFixed(1)+'%;background:'+col+'"></div></div>'
+      +'<div class="gt-total">'+g.total.toFixed(1)+'</div>'
+      +'</div>'
+      +(open?('<div class="gt-detail">'+esc(detail)+'</div>'):'')
+      +'</div>';
+  });
+  h+='</div>';
+  el.innerHTML=h;
+  bindGt();
+}
+function bindGt(){
+  var el=document.getElementById("gametotals");if(!el)return;
+  var rb=document.getElementById("gtrefresh");
+  if(rb)rb.onclick=function(){GT.data=null;gtRender(true);};
+  [].forEach.call(el.querySelectorAll("[data-gti]"),function(it){
+    it.onclick=function(){
+      var i=+it.getAttribute("data-gti");
+      GT.open=(GT.open===i?null:i);
+      gtDraw();
+    };
+  });
+}
+function gtAutoStart(){
+  if(GT.timer)return;
+  GT.timer=setInterval(function(){
+    if(sec==="gametotals")gtFetch(false).then(function(d){GT.data=d;gtDraw();}).catch(function(){});
+  },5*60*1000);
+}
+function gtAutoStop(){if(GT.timer){clearInterval(GT.timer);GT.timer=null;}}
 /* ---- Start/Sit (auto-updating via Sleeper + The Odds API) ---- */
 var SS={tab:"My Team",myTeam:[],compare:[null,null,null],mw:100,bw:100,data:null,raw:null,loading:false,error:null,q:"",extraPlayers:[],hidden:[],lockedProj:{}};
 (function(){try{var o=JSON.parse(localStorage.getItem("ffr_ss")||"{}");
@@ -955,6 +1077,12 @@ var SLEEPER="https://api.sleeper.app/v1";
 function ssCacheGet(k,ttl){try{var o=JSON.parse(localStorage.getItem("ffr_ssc_"+k)||"null");if(!o||!o.t||Date.now()-o.t>ttl)return null;return o.v}catch(e){return null}}
 function ssCacheSet(k,v){try{localStorage.setItem("ffr_ssc_"+k,JSON.stringify({t:Date.now(),v:v}))}catch(e){}}
 function ssNorm(s){return String(s).toLowerCase().replace(/[''`.]/g,"").replace(/\b(jr|sr|ii|iii|iv|v)\b/g,"").replace(/\s+/g," ").trim()}
+function ageDec(bd){
+  if(!bd)return null;
+  var d=new Date(bd);
+  if(isNaN(d.getTime()))return null;
+  return (Date.now()-d.getTime())/(365.25*24*60*60*1000);
+}
 
 /* --- odds helpers --- */
 var SS_ABBR={"arizona cardinals":"ARI","atlanta falcons":"ATL","baltimore ravens":"BAL","buffalo bills":"BUF","carolina panthers":"CAR","chicago bears":"CHI","cincinnati bengals":"CIN","cleveland browns":"CLE","dallas cowboys":"DAL","denver broncos":"DEN","detroit lions":"DET","green bay packers":"GB","houston texans":"HOU","indianapolis colts":"IND","jacksonville jaguars":"JAX","kansas city chiefs":"KC","las vegas raiders":"LV","los angeles chargers":"LAC","los angeles rams":"LAR","miami dolphins":"MIA","minnesota vikings":"MIN","new england patriots":"NE","new orleans saints":"NO","new york giants":"NYG","new york jets":"NYJ","philadelphia eagles":"PHI","pittsburgh steelers":"PIT","san francisco 49ers":"SF","seattle seahawks":"SEA","tampa bay buccaneers":"TB","tennessee titans":"TEN","washington commanders":"WAS"};
@@ -1086,6 +1214,7 @@ async function ssFetchPlayers(){
       id:id,full_name:p.full_name,team:p.team,pos:p.position,
       injury:p.injury_status||"",
       age:p.age||null,
+      birth_date:p.birth_date||null,
       injury_body_part:p.injury_body_part||"",
       injury_notes:p.injury_notes||"",
       status:p.status||"",active:p.active!==false
@@ -2010,7 +2139,9 @@ function puBuildReport(pid){
   
   // Hero (no college, no NFL experience)
   var metaParts=[m.pos,m.team||"FA"];
-  if(m.age)metaParts.push("Age "+m.age);
+  var ageVal=m.birth_date?ageDec(m.birth_date):null;
+  if(ageVal==null&&m.age)ageVal=m.age;
+  if(ageVal!=null)metaParts.push("Age "+(typeof ageVal==="number"?ageVal.toFixed(1):ageVal));
   var oppDisp=pl.opp?(SS_FULLNAME[pl.opp]||pl.opp):null;
   var injText=m.injury?(" · "+m.injury.toUpperCase()+(m.injury_body_part?" ("+m.injury_body_part+")":"")):"";
   
@@ -2034,9 +2165,9 @@ function puBuildReport(pid){
   
   // 1. Overview
   var ovHtml="<b>"+esc(m.full_name)+"</b> ("+esc(m.pos)+", "+esc(m.team||"Free Agent")+")";
-  if(m.age)ovHtml+=" is <b>"+esc(String(m.age))+"</b> years old";
+  if(ageVal!=null)ovHtml+=" is <b>"+esc(typeof ageVal==="number"?ageVal.toFixed(1):String(ageVal))+"</b> years old";
   ovHtml+=".";
-  var ovPlain=m.full_name+" ("+m.pos+", "+(m.team||"Free Agent")+")"+(m.age?" is "+m.age+" years old":"")+".";
+  var ovPlain=m.full_name+" ("+m.pos+", "+(m.team||"Free Agent")+")"+(ageVal!=null?" is "+(typeof ageVal==="number"?ageVal.toFixed(1):ageVal)+" years old":"")+".";
   if(m.injury){
     ovHtml+=" <b>Status:</b> <span class='pu-hl'>"+esc(m.injury.toUpperCase())+"</span>"+(m.injury_body_part?" ("+esc(m.injury_body_part)+")":"")+".";
     if(m.injury_notes)ovHtml+=" <span class='pu-note'>"+esc(m.injury_notes)+"</span>";
@@ -2059,15 +2190,17 @@ function puBuildReport(pid){
     var ptsList=last4.map(function(x){return x.pts});
     var avg4=ptsList.reduce(function(a,b){return a+b},0)/last4.length;
     var hi=Math.max.apply(null,ptsList), lo=Math.min.apply(null,ptsList);
+    var allPts=logs.map(function(x){return x.pts});
+    var seasonAvg=allPts.length?allPts.reduce(function(a,b){return a+b},0)/allPts.length:avg4;
     var trendHtml="", trendPlain="";
-    if(last4.length>=4){
-      var prev2=(last4[0].pts+last4[1].pts)/2, cur2=(last4[2].pts+last4[3].pts)/2, diff=cur2-prev2;
-      if(diff>3){trendHtml=" <span class='pu-hl pu-good'>Trending up:</span> +"+diff.toFixed(1)+" pts/game over the last two games.";trendPlain=" Trending up: +"+diff.toFixed(1)+" pts/game over the last two games.";}
-      else if(diff<-3){trendHtml=" <span class='pu-hl pu-bad'>Trending down:</span> "+diff.toFixed(1)+" pts/game over the last two games.";trendPlain=" Trending down: "+diff.toFixed(1)+" pts/game over the last two games.";}
-      else {trendHtml=" Recent scoring has been steady.";trendPlain=" Recent scoring has been steady.";}
+    if(last4.length>=4&&logs.length>4){
+      var diff=avg4-seasonAvg;
+      if(diff>3){trendHtml=" <span class='pu-hl pu-good'>Trending up:</span> +"+diff.toFixed(1)+" pts/game above his season average ("+seasonAvg.toFixed(1)+").";trendPlain=" Trending up: +"+diff.toFixed(1)+" pts/game above his season average ("+seasonAvg.toFixed(1)+").";}
+      else if(diff<-3){trendHtml=" <span class='pu-hl pu-bad'>Trending down:</span> "+diff.toFixed(1)+" pts/game below his season average ("+seasonAvg.toFixed(1)+").";trendPlain=" Trending down: "+diff.toFixed(1)+" pts/game below his season average ("+seasonAvg.toFixed(1)+").";}
+      else {trendHtml=" Recent scoring is in line with his season average ("+seasonAvg.toFixed(1)+").";trendPlain=" Recent scoring is in line with his season average ("+seasonAvg.toFixed(1)+").";}
     }
-    var formHtml="Over his last "+last4.length+" games, <b>"+esc(m.full_name)+"</b> averaged <span class='pu-hl'>"+avg4.toFixed(1)+" pts/game</span> (high <b>"+hi.toFixed(1)+"</b>, low <b>"+lo.toFixed(1)+"</b>)."+trendHtml;
-    var formPlain="Over his last "+last4.length+" games, "+m.full_name+" averaged "+avg4.toFixed(1)+" pts/game (high "+hi.toFixed(1)+", low "+lo.toFixed(1)+")."+trendPlain;
+    var formHtml="Over his last "+last4.length+" games, <b>"+esc(m.full_name)+"</b> averaged <span class='pu-hl'>"+avg4.toFixed(1)+" pts/game</span> (high <b>"+hi.toFixed(1)+"</b>, low <b>"+lo.toFixed(1)+"</b>), compared to a season average of <b>"+seasonAvg.toFixed(1)+"</b>."+trendHtml;
+    var formPlain="Over his last "+last4.length+" games, "+m.full_name+" averaged "+avg4.toFixed(1)+" pts/game (high "+hi.toFixed(1)+", low "+lo.toFixed(1)+"), compared to a season average of "+seasonAvg.toFixed(1)+"."+trendPlain;
     rep+='<p>'+formHtml+'</p>';
     rep+='<div class="pu-log">';
     last4.forEach(function(l){
@@ -2249,114 +2382,218 @@ document.getElementById("updates").addEventListener("click",function(e){
   }
 });
 
-/* ---- Prospects (2027 NFL Draft class) ---- */
-var PROS={pid:null};
-var PROSPECTS=[
-{n:"Jeremiah Smith",p:"WR",s:"Ohio State",proj:"Top 5 · Round 1",
- sum:"Smith is the headliner of the 2027 class — a big, smooth receiver with elite body control, strong hands, and the route polish to win at every level. He projects as a true WR1 and a top-five pick.",
- g:[["Route Running",9.3],["Deep Threat",9.1],["Separation",9.2],["Catching",9.4]]},
-{n:"Dylan Raiola",p:"QB",s:"Nebraska",proj:"Top 10 · Round 1",
- sum:"Raiola is a strong-armed pocket passer with good anticipation and improving mobility. He processes quickly and can make every throw, though consistency under pressure is the next step.",
- g:[["Arm Strength",9.2],["Mobility",8.2],["Football IQ",9.0]]},
-{n:"Charlie Becker",p:"TE",s:"Indiana",proj:"Top 15 · Round 1",
- sum:"Becker is a big, athletic move tight end with soft hands and surprising run-after-catch ability. He creates mismatches in the passing game and has improved as a blocker.",
- g:[["Route Running",8.6],["Blocking",8.0],["Separation",8.7],["Catching",9.1]]},
-{n:"Nick Marsh",p:"WR",s:"Michigan State",proj:"Top 20 · Round 1",
- sum:"Marsh is a polished route runner with reliable hands and strong contested-catch skills. He wins with technique and physicality and has been a consistent chain-mover.",
- g:[["Route Running",9.0],["Deep Threat",8.5],["Separation",8.8],["Catching",9.0]]},
-{n:"Elijah Baugh",p:"TE",s:"Texas A&M",proj:"Top 25 · Round 1",
- sum:"Baugh is an athletic seam threat with good ball skills and a growing route tree. He is still developing as a blocker but offers real upside as a receiving tight end.",
- g:[["Route Running",8.5],["Blocking",7.8],["Separation",8.6],["Catching",8.9]]},
-{n:"Julian Sayin",p:"QB",s:"Ohio State",proj:"Top 30 · Round 1",
- sum:"Sayin is an accurate, quick-processing quarterback with good pocket presence and timing. He distributes the ball well and has shown poise in big moments.",
- g:[["Arm Strength",8.8],["Mobility",8.3],["Football IQ",9.1]]},
-{n:"Cam Coleman",p:"WR",s:"Auburn",proj:"Top 30 · Round 1",
- sum:"Coleman is a long strider with elite ball-tracking and red-zone ability. He stretches the field and wins downfield with size and body control.",
- g:[["Route Running",8.5],["Deep Threat",9.0],["Separation",8.4],["Catching",8.9]]},
-{n:"Ryan Williams",p:"WR",s:"Alabama",proj:"Top 30 · Round 1",
- sum:"Williams is an explosive playmaker with elite separation quickness and big-play ability. He is dangerous after the catch and can take the top off a defense.",
- g:[["Route Running",8.8],["Deep Threat",9.2],["Separation",9.1],["Catching",8.8]]},
-{n:"DJ Lagway",p:"QB",s:"Florida",proj:"Top 40 · Round 1-2",
- sum:"Lagway is a big-armed, athletic quarterback with standout playmaking ability. He can extend plays and throw off-platform, though decision-making and accuracy remain areas to refine.",
- g:[["Arm Strength",9.0],["Mobility",8.8],["Football IQ",8.2]]},
-{n:"Justice Haynes",p:"RB",s:"Michigan",proj:"Top 40 · Round 1-2",
- sum:"Haynes is a decisive, physical runner with good vision and balance through contact. He also contributes as a receiver and has shown reliable ball security.",
- g:[["Top Speed",8.6],["Acceleration",8.5],["Vision",8.8],["Ball Security",8.9]]},
-{n:"Cedric Baxter Jr.",p:"RB",s:"Texas",proj:"Top 50 · Round 2",
- sum:"Baxter is a well-rounded back with good size, vision, and receiving ability. He runs with patience and power and has been productive when healthy.",
- g:[["Top Speed",8.4],["Acceleration",8.4],["Vision",8.7],["Ball Security",8.7]]},
-{n:"Ryan Wingo",p:"WR",s:"Texas",proj:"Top 50 · Round 2",
- sum:"Wingo is a smooth, athletic receiver with good size and deep speed. He tracks the ball well and has the tools to develop into a complete outside threat.",
- g:[["Route Running",8.4],["Deep Threat",8.8],["Separation",8.5],["Catching",8.5]]},
-{n:"Nyckoles Harbor",p:"WR",s:"South Carolina",proj:"Top 60 · Round 2",
- sum:"Harbor is an elite athlete with rare speed and size. He is still developing as a route runner but offers enormous upside as a field-stretching weapon.",
- g:[["Route Running",7.8],["Deep Threat",9.3],["Separation",8.3],["Catching",8.0]]},
-{n:"Bryant Wesco Jr.",p:"WR",s:"Clemson",proj:"Top 60 · Round 2",
- sum:"Wesco is a long, athletic receiver with good hands and body control. He has shown the ability to make plays downfield and in traffic.",
- g:[["Route Running",8.3],["Deep Threat",8.7],["Separation",8.4],["Catching",8.6]]},
-{n:"Jadan Baugh",p:"RB",s:"Florida",proj:"Top 70 · Round 2-3",
- sum:"Baugh is a tough, compact runner with good vision and balance. He runs through contact and has shown reliable hands out of the backfield.",
- g:[["Top Speed",8.2],["Acceleration",8.3],["Vision",8.5],["Ball Security",8.7]]},
-{n:"Taylor Tatum",p:"RB",s:"Oklahoma",proj:"Top 70 · Round 2-3",
- sum:"Tatum is a versatile back with good burst and receiving ability. He can contribute on all three downs and has shown big-play potential.",
- g:[["Top Speed",8.5],["Acceleration",8.5],["Vision",8.3],["Ball Security",8.5]]},
-{n:"Nate Frazier",p:"RB",s:"Georgia",proj:"Top 80 · Round 3",
- sum:"Frazier is a compact, decisive runner with good vision and burst. He has been productive in a crowded backfield and protects the ball well.",
- g:[["Top Speed",8.3],["Acceleration",8.4],["Vision",8.5],["Ball Security",8.6]]},
-{n:"Luke Hasz",p:"TE",s:"Ole Miss",proj:"Top 80 · Round 3",
- sum:"Hasz is a reliable receiving tight end with good hands and route feel. He finds open space and has been a dependable intermediate option.",
- g:[["Route Running",8.2],["Blocking",7.8],["Separation",8.2],["Catching",8.7]]},
-{n:"Duce Robinson",p:"TE",s:"USC",proj:"Top 90 · Round 3",
- sum:"Robinson is a big, athletic tight end with excellent size and catch radius. He creates mismatches in the passing game and has improved as a blocker.",
- g:[["Route Running",8.1],["Blocking",7.6],["Separation",8.3],["Catching",8.6]]},
-{n:"Daylan McCutcheon",p:"WR",s:"Florida State",proj:"Top 90 · Round 3",
- sum:"McCutcheon is a quick, shifty receiver with good separation ability. He is a reliable target in the short and intermediate game and competes well after the catch.",
- g:[["Route Running",8.4],["Deep Threat",7.9],["Separation",8.6],["Catching",8.5]]},
-{n:"LaNorris Sellers",p:"QB",s:"South Carolina",proj:"Top 100 · Round 3",
- sum:"Sellers is a big, athletic quarterback with a strong arm and impressive mobility. He is a threat as a runner and has shown flashes as a passer, but consistency is the key.",
- g:[["Arm Strength",8.8],["Mobility",9.0],["Football IQ",8.0]]},
-{n:"Jacory Barney Jr.",p:"WR",s:"Nebraska",proj:"Top 100 · Round 3-4",
- sum:"Barney is a fast, versatile receiver who can win vertically and after the catch. He is a big-play threat and has shown good hands.",
- g:[["Route Running",8.2],["Deep Threat",8.7],["Separation",8.5],["Catching",8.4]]},
-{n:"Quintrevion Wisner",p:"RB",s:"Texas",proj:"Top 100 · Round 3-4",
- sum:"Wisner is a patient, one-cut runner with good vision and enough burst to break off chunks. He has also shown soft hands as a receiver.",
- g:[["Top Speed",8.2],["Acceleration",8.3],["Vision",8.6],["Ball Security",8.7]]},
-{n:"Jaden Reddell",p:"TE",s:"Georgia",proj:"Top 120 · Round 4",
- sum:"Reddell is an athletic tight end with good size and hands. He is a developing route runner with upside as a receiving threat.",
- g:[["Route Running",7.9],["Blocking",7.7],["Separation",8.0],["Catching",8.5]]},
-{n:"Gatlin Bair",p:"WR",s:"Oregon",proj:"Top 120 · Round 4",
- sum:"Bair is a fast, long-striding receiver with good ball-tracking ability. He is a vertical threat with developmental upside.",
- g:[["Route Running",7.9],["Deep Threat",8.8],["Separation",8.1],["Catching",8.3]]}
+/* ---- Prospects (2027 dynasty rookie class) ---- */
+var PROS={list:[],hidden:[],pid:null,edit:false,q:"",seeded:false};
+
+var PROSPECTS_SEED=[
+{n:"Jeremiah Smith",p:"WR",s:"Ohio State",bd:"2005-11-29",ov:9.2,proj:"1.01",sum:"Generational WR prospect. Elite size, hands, and body control with the route polish to win at every level. True WR1 ceiling.",g:[["Speed",8.9],["Hands",9.1],["Route Running",8.6],["YAC",8.9],["Ball Skills",9.3]]},
+{n:"Ryan Williams",p:"WR",s:"Alabama",bd:"2007-01-15",ov:8.7,proj:"1.02",sum:"Explosive playmaker with elite separation quickness. Specializes in speed and YAC — route running is still developing.",g:[["Speed",9.4],["Hands",7.9],["Route Running",7.6],["YAC",9.1],["Ball Skills",8.4]]},
+{n:"Cam Coleman",p:"WR",s:"Auburn",bd:"2005-11-22",ov:8.4,proj:"1.03",sum:"Long strider with elite ball-tracking and red-zone ability. Wins downfield with size and body control.",g:[["Speed",8.8],["Hands",7.7],["Route Running",7.4],["YAC",8.2],["Ball Skills",8.6]]},
+{n:"Dylan Raiola",p:"QB",s:"Nebraska",bd:"2005-05-10",ov:8.1,proj:"1.04",sum:"Strong-armed pocket passer with good anticipation. Mobility is average but he processes quickly and can make every throw.",g:[["Arm Strength",9.1],["Accuracy",8.2],["Decision Making",7.7],["Mobility",6.6],["Pocket Presence",8.0]]},
+{n:"Justice Haynes",p:"RB",s:"Michigan",bd:"2005-03-15",ov:8.0,proj:"1.05",sum:"Decisive, physical runner with good vision and balance through contact. Contributes as a receiver and protects the ball.",g:[["Speed",8.3],["Vision",8.2],["Power",7.7],["Receiving",7.8],["Ball Security",8.5]]},
+{n:"Cedric Baxter Jr.",p:"RB",s:"Texas",bd:"2005-06-20",ov:7.8,proj:"1.06",sum:"Well-rounded back with good size, vision, and receiving ability. Runs with patience and power.",g:[["Speed",7.8],["Vision",8.1],["Power",8.0],["Receiving",7.6],["Ball Security",8.2]]},
+{n:"Ryan Wingo",p:"WR",s:"Texas",bd:"2005-12-18",ov:7.7,proj:"1.07",sum:"Smooth, athletic receiver with good size and deep speed. Tracks the ball well with outside WR tools.",g:[["Speed",8.4],["Hands",7.3],["Route Running",7.1],["YAC",7.7],["Ball Skills",7.8]]},
+{n:"Nick Marsh",p:"WR",s:"Indiana",bd:"2005-07-22",ov:7.6,proj:"1.08",sum:"Polished route runner with reliable hands and strong contested-catch skills. Wins with technique and physicality.",g:[["Speed",7.5],["Hands",8.0],["Route Running",7.8],["YAC",7.1],["Ball Skills",7.8]]},
+{n:"Trey'Dez Green",p:"TE",s:"LSU",bd:"2006-03-19",ov:7.2,proj:"1.09",sum:"Big, athletic move TE with soft hands and surprising run-after-catch ability. Creates mismatches in the passing game.",g:[["Speed",6.7],["Hands",7.6],["Route Running",6.9],["Blocking",7.1],["Athleticism",7.9]]},
+{n:"Charlie Becker",p:"WR",s:"Indiana",bd:"2005-10-08",ov:7.1,proj:"1.10",sum:"Polished perimeter receiver with strong hands and good route feel. Reliable chain-mover with red-zone ability.",g:[["Speed",7.7],["Hands",7.5],["Route Running",7.2],["YAC",6.9],["Ball Skills",7.3]]},
+{n:"Julian Sayin",p:"QB",s:"Ohio State",bd:"2007-01-10",ov:7.0,proj:"1.11",sum:"Accurate, quick-processing QB with good pocket presence and timing. Distributes the ball well.",g:[["Arm Strength",7.8],["Accuracy",8.3],["Decision Making",7.9],["Mobility",6.8],["Pocket Presence",7.7]]},
+{n:"Jadan Baugh",p:"RB",s:"Florida",bd:"2006-02-14",ov:6.9,proj:"1.12",sum:"Tough, compact runner with good vision and balance. Runs through contact and has shown reliable hands out of the backfield.",g:[["Speed",7.3],["Vision",7.5],["Power",7.1],["Receiving",6.7],["Ball Security",7.4]]},
+{n:"DJ Lagway",p:"QB",s:"Florida",bd:"2005-09-05",ov:6.9,proj:"Early 2nd",sum:"Big-armed, athletic QB with standout playmaking ability. Decision-making and accuracy remain areas to refine.",g:[["Arm Strength",8.6],["Accuracy",6.7],["Decision Making",6.6],["Mobility",8.3],["Pocket Presence",7.1]]},
+{n:"Nyckoles Harbor",p:"WR",s:"South Carolina",bd:"2005-08-30",ov:6.8,proj:"Early 2nd",sum:"Elite athlete with rare speed and size. Still developing as a route runner but offers enormous upside as a field-stretcher.",g:[["Speed",9.5],["Hands",5.9],["Route Running",5.7],["YAC",7.8],["Ball Skills",6.4]]},
+{n:"Taylor Tatum",p:"RB",s:"Oklahoma",bd:"2006-01-25",ov:6.7,proj:"2nd",sum:"Versatile back with good burst and receiving ability. Contributes on all three downs.",g:[["Speed",7.4],["Vision",6.9],["Power",6.4],["Receiving",6.7],["Ball Security",7.1]]},
+{n:"Bryant Wesco Jr.",p:"WR",s:"Clemson",bd:"2006-04-12",ov:6.6,proj:"2nd",sum:"Long, athletic receiver with good hands and body control. Can make plays downfield and in traffic.",g:[["Speed",7.5],["Hands",6.9],["Route Running",6.7],["YAC",6.8],["Ball Skills",7.1]]},
+{n:"Nate Frazier",p:"RB",s:"Georgia",bd:"2005-12-03",ov:6.5,proj:"2nd",sum:"Compact, decisive runner with good vision and burst. Productive in a crowded backfield.",g:[["Speed",7.1],["Vision",6.9],["Power",6.5],["Receiving",6.2],["Ball Security",7.0]]},
+{n:"LaNorris Sellers",p:"QB",s:"South Carolina",bd:"2005-06-08",ov:6.3,proj:"Late 2nd",sum:"Big, athletic QB with a strong arm and impressive mobility. Consistency as a passer is the key.",g:[["Arm Strength",7.7],["Accuracy",5.9],["Decision Making",5.7],["Mobility",8.6],["Pocket Presence",6.1]]},
+{n:"Jamari Johnson",p:"TE",s:"Louisville",bd:"2005-09-20",ov:6.2,proj:"Late 2nd",sum:"Receiving TE with good hands and route feel. Finds open space and is a dependable intermediate option.",g:[["Speed",6.4],["Hands",6.8],["Route Running",6.3],["Blocking",6.2],["Athleticism",6.7]]},
+{n:"Austin Simmons",p:"QB",s:"Ole Miss",bd:"2006-06-15",ov:6.1,proj:"3rd",sum:"Dual-threat QB with good mobility and arm talent. Still developing as a passer.",g:[["Arm Strength",7.2],["Accuracy",6.5],["Decision Making",6.1],["Mobility",7.1],["Pocket Presence",6.3]]},
+{n:"Duce Robinson",p:"TE",s:"USC",bd:"2005-04-28",ov:6.0,proj:"3rd",sum:"Big, athletic TE with excellent size and catch radius. Creates mismatches but blocking needs work.",g:[["Speed",6.2],["Hands",6.6],["Route Running",6.0],["Blocking",5.8],["Athleticism",6.8]]},
+{n:"Drew Mestemaker",p:"QB",s:"North Texas",bd:"2005-08-05",ov:6.0,proj:"3rd",sum:"Strong-armed small-school QB with good size. Will need to adjust to the speed of the NFL.",g:[["Arm Strength",7.5],["Accuracy",6.4],["Decision Making",5.9],["Mobility",5.5],["Pocket Presence",6.2]]},
+{n:"Luke Hasz",p:"TE",s:"Ole Miss",bd:"2005-07-11",ov:5.9,proj:"3rd",sum:"Reliable receiving TE with good hands and route feel. Finds open space consistently.",g:[["Speed",6.0],["Hands",6.5],["Route Running",6.1],["Blocking",5.7],["Athleticism",6.1]]},
+{n:"Daylan McCutcheon",p:"WR",s:"Florida State",bd:"2006-05-08",ov:5.8,proj:"3rd",sum:"Quick, shifty receiver with good separation ability. Reliable in the short and intermediate game.",g:[["Speed",6.4],["Hands",6.2],["Route Running",6.3],["YAC",6.1],["Ball Skills",6.0]]},
+{n:"Reed Harris",p:"WR",s:"Boston College",bd:"2005-11-10",ov:5.7,proj:"3rd-4th",sum:"Fast, long-striding receiver with good ball-tracking ability. Vertical threat with developmental upside.",g:[["Speed",6.8],["Hands",5.9],["Route Running",5.6],["YAC",5.8],["Ball Skills",6.0]]},
+{n:"Kewan Lacy",p:"RB",s:"Ole Miss",bd:"2006-03-02",ov:5.6,proj:"4th",sum:"Quick, decisive runner with good burst. Has shown reliable hands out of the backfield.",g:[["Speed",6.6],["Vision",6.0],["Power",5.7],["Receiving",5.4],["Ball Security",6.1]]},
+{n:"KJ Duff",p:"WR",s:"Maryland",bd:"2006-01-18",ov:5.5,proj:"4th",sum:"Big-bodied receiver who wins with size and catch radius. Effective in the red zone.",g:[["Speed",6.2],["Hands",5.8],["Route Running",5.4],["YAC",5.5],["Ball Skills",5.9]]},
+{n:"Deuce Alexander",p:"WR",s:"Stanford",bd:"2005-12-25",ov:5.4,proj:"4th",sum:"Possession receiver with reliable hands and good feel for zone coverage. Limited upside but dependable.",g:[["Speed",6.1],["Hands",5.6],["Route Running",5.3],["YAC",5.5],["Ball Skills",5.7]]},
+{n:"Jacory Barney Jr.",p:"WR",s:"Nebraska",bd:"2006-07-22",ov:5.3,proj:"4th",sum:"Fast, versatile receiver who can win vertically and after the catch. Big-play threat.",g:[["Speed",6.7],["Hands",5.3],["Route Running",5.0],["YAC",5.6],["Ball Skills",5.4]]},
+{n:"Quintrevion Wisner",p:"RB",s:"Texas",bd:"2005-10-30",ov:5.2,proj:"4th-5th",sum:"Patient, one-cut runner with good vision. Has shown soft hands as a receiver.",g:[["Speed",5.8],["Vision",5.9],["Power",5.4],["Receiving",5.1],["Ball Security",5.7]]},
+{n:"Jaden Reddell",p:"TE",s:"Georgia",bd:"2005-11-15",ov:5.1,proj:"5th",sum:"Athletic TE with good size and hands. Developing route runner with upside.",g:[["Speed",5.5],["Hands",5.8],["Route Running",5.2],["Blocking",5.0],["Athleticism",5.6]]},
+{n:"Gatlin Bair",p:"WR",s:"Oregon",bd:"2005-12-08",ov:5.0,proj:"5th",sum:"Fast, long-striding receiver with good ball-tracking ability. Vertical threat with developmental upside.",g:[["Speed",6.9],["Hands",5.0],["Route Running",4.7],["YAC",5.1],["Ball Skills",5.3]]},
+{n:"Jackson Harris",p:"WR",s:"TBD",bd:"2006-02-28",ov:4.9,proj:"5th",sum:"Verify school and birthdate. Athletic receiver with good size and developmental traits.",g:[["Speed",5.8],["Hands",5.1],["Route Running",4.9],["YAC",5.0],["Ball Skills",5.2]]},
+{n:"Dylan Riley",p:"RB",s:"TBD",bd:"2006-01-12",ov:4.8,proj:"5th-6th",sum:"Verify school and birthdate. Compact runner with good vision and balance.",g:[["Speed",5.6],["Vision",5.3],["Power",5.0],["Receiving",4.7],["Ball Security",5.4]]}
 ];
-function renderProspects(){
+
+function prosAge(p){
+  if(!p.bd) return "";
+  var d=new Date(p.bd);
+  if(isNaN(d.getTime())) return "";
+  var diff=Date.now()-d.getTime();
+  return (diff/(365.25*24*60*60*1000)).toFixed(1);
+}
+function prosKey(p){return p.p+"|"+p.n;}
+function prosId(){return "pr"+Math.random().toString(36).slice(2,10);}
+
+function prosLoad(){
+  var saved=null;
+  try{saved=JSON.parse(localStorage.getItem("ffr_pros2")||"null");}catch(e){}
+  if(saved&&Array.isArray(saved.list)&&saved.list.length){
+    PROS.list=saved.list;
+    PROS.hidden=Array.isArray(saved.hidden)?saved.hidden:[];
+  }else{
+    PROS.list=PROSPECTS_SEED.map(function(p){var o=JSON.parse(JSON.stringify(p));o.id=prosId();return o;});
+    PROS.hidden=[];
+  }
+  var have={};PROS.list.forEach(function(p){have[prosKey(p)]=1;});
+  var hid={};PROS.hidden.forEach(function(k){hid[k]=1;});
+  PROSPECTS_SEED.forEach(function(p){
+    var k=prosKey(p);
+    if(!have[k]&&!hid[k]){var o=JSON.parse(JSON.stringify(p));o.id=prosId();PROS.list.push(o);}
+  });
+  PROS.seeded=true;
+}
+function prosSave(){
+  try{localStorage.setItem("ffr_pros2",JSON.stringify({list:PROS.list,hidden:PROS.hidden}));}catch(e){}
+}
+function renderProspects(keepFocus){
   var el=document.getElementById("prospects");if(!el)return;
   if(PROS.pid!=null){
-    var x=PROSPECTS[PROS.pid];if(!x){PROS.pid=null;renderProspects();return}
+    var x=null;for(var i=0;i<PROS.list.length;i++){if(PROS.list[i].id===PROS.pid){x=PROS.list[i];break;}}
+    if(!x){PROS.pid=null;return renderProspects();}
+    var rank=PROS.list.indexOf(x)+1;
+    var age=prosAge(x);
     var h='<button class="sec pr-back" id="prback">← Back to Prospects</button>';
-    h+='<div class="pr-card"><div class="pr-head"><div class="pr-rank">'+(PROS.pid+1)+'</div>'
+    h+='<div class="pr-card"><div class="pr-head"><div class="pr-rank">'+rank+'</div>'
       +'<div class="pr-info"><b><span class="pr-nm">'+esc(x.n)+'</span><span class="pr-pill" style="background:var(--'+x.p+')">'+esc(x.p)+'</span></b>'
-      +'<span class="pr-team">'+esc(x.s)+'</span></div><div class="pr-proj">'+esc(x.proj)+'</div></div>';
+      +'<span class="pr-team">'+esc(x.s)+(age?' · Age '+age:'')+'</span></div>'
+      +'<div class="pr-ov-big"><b>'+(+x.ov||0).toFixed(1)+'</b><span>Overall</span></div></div>';
     h+='<p class="pr-summary">'+esc(x.sum)+'</p>';
-    h+='<div class="pr-attrs">'+x.g.map(function(g){
-      var val=g[1];
-      return'<div class="pr-attr"><div class="pr-attr-top"><span>'+esc(g[0])+'</span><b>'+val.toFixed(1)+' / 10</b></div><div class="pr-bar"><i style="width:'+(val*10)+'%"></i></div></div>';
-    }).join("")+'</div></div>';
+    if(x.proj)h+='<div class="pr-proj" style="margin-top:8px">Dynasty rookie draft: '+esc(x.proj)+'</div>';
+    if(x.g&&x.g.length){
+      h+='<div class="pr-attrs">'+x.g.map(function(a){
+        var v=Math.max(0,Math.min(10,+a[1]||0));
+        return'<div class="pr-attr"><div class="pr-attr-top"><span>'+esc(a[0])+'</span><b>'+v.toFixed(1)+' / 10</b></div><div class="pr-bar"><i style="width:'+(v*10)+'%"></i></div></div>';
+      }).join("")+'</div>';
+    }
+    h+='</div>';
     el.innerHTML=h;return;
   }
-  var h2='<div class="ssnote">Top prospects projected to enter the 2027 NFL Draft. Tap a prospect for a season summary and attribute grades out of 10.</div>';
-  h2+=PROSPECTS.map(function(x,i){
-    return'<button class="pr-card" data-prid="'+i+'" style="display:block;width:100%;text-align:left;cursor:pointer"><div class="pr-head"><div class="pr-rank">'+(i+1)+'</div>'
-      +'<div class="pr-info"><b><span class="pr-nm">'+esc(x.n)+'</span><span class="pr-pill" style="background:var(--'+x.p+')">'+esc(x.p)+'</span></b>'
-      +'<span class="pr-team">'+esc(x.s)+'</span></div><div class="pr-proj">'+esc(x.proj)+'</div></div></button>';
-  }).join("");
+  var q=(PROS.q||"").toLowerCase();
+  var list=PROS.list;
+  if(q){list=list.filter(function(p){return (p.n+" "+p.p+" "+p.s).toLowerCase().indexOf(q)>=0;});}
+  var h2='<div class="ssnote">2027 dynasty rookie class ranked by dynasty fantasy value. Overall grade out of 10 (10 = generational). Tap a prospect to view details.</div>';
+  h2+='<div class="srchw"><input id="prosq" type="search" placeholder="Search prospects" autocomplete="off" value="'+esc(PROS.q||'')+'"></div>';
+  if(!list.length){
+    h2+='<div class="empty">'+(q?'No prospects match your search.':'No prospects yet. Add one below.')+'</div>';
+  }else{
+    list.forEach(function(p){
+      var idx=PROS.list.indexOf(p);
+      var age=prosAge(p);
+      h2+='<div class="row pros-row" data-prosid="'+p.id+'" style="--c:var(--'+p.p+')">'
+        +'<div class="rk">'+(idx+1)+'</div>'
+        +'<div class="nm"><b>'+esc(p.n)+'</b>'
+        +'<span>'+esc(p.p)+' · '+esc(p.s)+(age?' · Age '+age:'')+'</span></div>'
+        +'<div class="pr-ov-badge" title="Overall grade">'+(+p.ov||0).toFixed(1)+'</div>'
+        +(PROS.edit?'<div class="btns">'
+          +'<button class="ic" data-prosmv="up" data-prosid="'+p.id+'"'+(idx===0?' disabled':'')+' aria-label="Move up">▲</button>'
+          +'<button class="ic" data-prosmv="down" data-prosid="'+p.id+'"'+(idx===PROS.list.length-1?' disabled':'')+' aria-label="Move down">▼</button>'
+          +'<button class="ic" data-prosmv="del" data-prosid="'+p.id+'" aria-label="Remove">✕</button>'
+          +'</div>':'')
+        +'</div>';
+    });
+  }
+  h2+='<button class="addt" id="prosedit">'+(PROS.edit?'Done editing':'Edit order')+'</button>';
+  h2+='<div class="add"><h2>Add a prospect</h2><div class="f">'
+    +'<input id="prosnm" placeholder="Full name" maxlength="50" autocomplete="off">'
+    +'<select id="prospos"><option>QB</option><option>RB</option><option>WR</option><option>TE</option></select>'
+    +'<input id="prosschool" placeholder="College" maxlength="30" style="max-width:130px" autocomplete="off">'
+    +'<input id="prosov" type="number" min="0" max="10" step="0.1" placeholder="OV" value="5.0" style="width:70px;flex:none">'
+    +'<button class="pri" id="prosadd">Add</button></div>'
+    +'<p class="sub" style="margin:8px 0 0">Adding a prospect will not change its rank order — use Edit order to move it. Birthdate is not set for manually added prospects; age will not show until added to the seed.</p></div>';
   el.innerHTML=h2;
+  var inp=document.getElementById("prosq");
+  if(inp)inp.oninput=function(){PROS.q=this.value.trim();renderProspects(true);};
+  var ed=document.getElementById("prosedit");
+  if(ed)ed.onclick=function(){PROS.edit=!PROS.edit;renderProspects();};
+  var addb=document.getElementById("prosadd");
+  if(addb)addb.onclick=prosAdd;
+  var nm=document.getElementById("prosnm");
+  if(nm)nm.onkeydown=function(e){if(e.key==="Enter")prosAdd();};
+  if(keepFocus){var ni=document.getElementById("prosq");if(ni){ni.focus();try{ni.setSelectionRange(ni.value.length,ni.value.length);}catch(e){}}}
 }
+function prosAdd(){
+  var nm=document.getElementById("prosnm");
+  if(!nm)return;
+  var s=nm.value.trim();
+  if(!s){nm.focus();return;}
+  var pos=document.getElementById("prospos").value;
+  var school=(document.getElementById("prosschool")||{value:""}).value.trim()||"TBD";
+  var ov=parseFloat((document.getElementById("prosov")||{value:"5.0"}).value);
+  if(isNaN(ov))ov=5.0;
+  var key=pos+"|"+s;
+  if(PROS.list.some(function(p){return prosKey(p)===key;})){
+    ask(s+" is already in your prospect list.","OK",null);return;
+  }
+  var hi=PROS.hidden.indexOf(key);
+  if(hi>=0)PROS.hidden.splice(hi,1);
+  PROS.list.push({id:prosId(),n:s,p:pos,s:school,bd:null,ov:ov,proj:"",sum:"Manually added prospect.",g:[]});
+  prosSave();nm.value="";renderProspects();
+}
+var prosLp=null,prosLpFired=false;
 document.getElementById("prospects").addEventListener("click",function(e){
-  var b=e.target.closest("button");if(!b)return;
-  if(b.id==="prback"){PROS.pid=null;renderProspects();window.scrollTo(0,0);return}
-  var prid=b.getAttribute("data-prid");
-  if(prid!=null){PROS.pid=+prid;renderProspects();window.scrollTo(0,0);return}
+  if(prosLpFired){prosLpFired=false;return;}
+  var b=e.target.closest("button");
+  if(b){
+    if(b.id==="prback"){PROS.pid=null;renderProspects();window.scrollTo(0,0);return;}
+    var mv=b.getAttribute("data-prosmv");
+    if(mv){
+      var pid=b.getAttribute("data-prosid");
+      var i=-1;for(var k=0;k<PROS.list.length;k++){if(PROS.list[k].id===pid){i=k;break;}}
+      if(i<0)return;
+      if(mv==="del"){
+        var p=PROS.list[i];
+        ask("Remove "+p.n+" from prospects?","Remove",function(){
+          if(PROS.hidden.indexOf(prosKey(p))<0)PROS.hidden.push(prosKey(p));
+          PROS.list.splice(i,1);prosSave();renderProspects();
+        });
+        return;
+      }
+      if(mv==="up"&&i>0){var t=PROS.list[i];PROS.list[i]=PROS.list[i-1];PROS.list[i-1]=t;prosSave();renderProspects();return;}
+      if(mv==="down"&&i<PROS.list.length-1){var t2=PROS.list[i];PROS.list[i]=PROS.list[i+1];PROS.list[i+1]=t2;prosSave();renderProspects();return;}
+      return;
+    }
+    return;
+  }
+  var row=e.target.closest("[data-prosid]");
+  if(row&&!PROS.edit){
+    PROS.pid=row.getAttribute("data-prosid");
+    renderProspects();window.scrollTo(0,0);
+  }
 });
+document.getElementById("prospects").addEventListener("pointerdown",function(e){
+  if(PROS.pid!=null||PROS.edit)return;
+  if(e.target.closest("button"))return;
+  var row=e.target.closest("[data-prosid]");if(!row)return;
+  var pid=row.getAttribute("data-prosid");
+  prosLpFired=false;
+  prosLp={pid:pid,x:e.clientX,y:e.clientY,t:setTimeout(function(){
+    var id=prosLp?prosLp.pid:null;prosLp=null;
+    if(!id)return;
+    prosLpFired=true;
+    var i=-1;for(var k=0;k<PROS.list.length;k++){if(PROS.list[k].id===id){i=k;break;}}
+    if(i<0)return;
+    var p=PROS.list[i];
+    ask("Remove "+p.n+" from prospects?","Remove",function(){
+      if(PROS.hidden.indexOf(prosKey(p))<0)PROS.hidden.push(prosKey(p));
+      PROS.list.splice(i,1);prosSave();renderProspects();
+    });
+  },650)};
+});
+document.getElementById("prospects").addEventListener("pointermove",function(e){
+  if(prosLp&&(Math.abs(e.clientX-prosLp.x)>10||Math.abs(e.clientY-prosLp.y)>10)){clearTimeout(prosLp.t);prosLp=null;}
+});
+["pointerup","pointercancel","pointerleave"].forEach(function(t){
+  document.getElementById("prospects").addEventListener(t,function(){if(prosLp){clearTimeout(prosLp.t);prosLp=null;}});
+});
+prosLoad();
 
 /* ---- cloud ---- */
 function autoRestore(){try{if(localStorage.getItem("ffr5r"))return;var sf=fmt,sp=players;["redraft","dynasty"].forEach(function(f){fmt=f;players=S[f];restoreMissing()});fmt=sf;players=sp;localStorage.setItem("ffr5r","1");saveLocal()}catch(e){}}
