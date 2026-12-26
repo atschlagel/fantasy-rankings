@@ -187,6 +187,9 @@ textarea{width:100%;height:200px;margin-top:10px;font:14px/1.4 ui-monospace,Menl
 .pr-ov-big span{font-size:10.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
 .pros-row{cursor:pointer}
 .pros-row .nm b{white-space:normal;word-break:break-word;overflow:visible;text-overflow:clip;line-height:1.2}
+.pr-edit{cursor:pointer;border-bottom:1px dotted var(--mute)}
+.pr-edit:hover{color:var(--accent);border-bottom-color:var(--accent)}
+.pr-ov-badge.pr-edit{border-bottom:none}
 /* ---- Game Totals ---- */
 .gt-list{display:flex;flex-direction:column;gap:8px;padding-bottom:8px}
 .gt-item{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;transition:border-color .15s}
@@ -658,7 +661,7 @@ function render(){
   G("tbar").hidden=!rk;G("srchw").hidden=!rk||com;G("mine").hidden=!rk||com;G("list").hidden=!rk;G("trade").hidden=!trd;G("ss").hidden=!ssv;G("mock").hidden=!mkd;G("more").hidden=!morev;G("updates").hidden=!updv;G("prospects").hidden=!prosv;G("gametotals").hidden=!gtv;G("settings").hidden=!st;
   var ps=G("ps");if(ps&&ps.options){[].forEach.call(ps.options,function(o){var bad=fmt==="dynasty"&&(o.value==="K"||o.value==="DEF");o.hidden=bad;o.disabled=bad});if(fmt==="dynasty"&&(ps.value==="K"||ps.value==="DEF"))ps.value="WR"}
   G("ttl").textContent=rk?"Rankings":trd?"Trade Calculator":ssv?"Start/Sit":mkd?"Mock Drafts":morev?"More":updv?"Updates":prosv?"Prospects":gtv?"Game Totals":"Settings";
-  G("sub").textContent=trd?"Compare both sides of a trade using values from your rankings or the community average.":ssv?"Start/sit projections using PPR scoring, 4-point passing TDs, and 0.5 TE premium.":mkd?"Practice a redraft, dynasty startup, or rookie draft against computer teams that draft from your rankings.":morev?"Quick access to all fantasy tools and features.":updv?"Search any NFL player for an instant scouting report and outlook.":prosv?"2027 dynasty rookie class ranked by dynasty value.":gtv?"Live NFL game totals and spreads, updated automatically each week.":com?"See the average ranking, or look at one person’s list.":st?"Manage your sync data and app settings.":"Drag ☰ or tap ▲ ▼ to reorder. Press and hold a player’s name to remove them. Use Edit tiers to move or add dividers. Positional tiers are separate from your overall tiers.";
+  G("sub").textContent=trd?"Compare both sides of a trade using values from your rankings or the community average.":ssv?"Start/sit projections using PPR scoring, 4-point passing TDs, and 0.5 TE premium.":mkd?"Practice a redraft, dynasty startup, or rookie draft against computer teams that draft from your rankings.":morev?"Quick access to all fantasy tools and features.":updv?"Search any NFL player for an instant scouting report and outlook.":prosv?"2027 dynasty rookie class ranked by dynasty rookie-draft value.":gtv?"Live NFL game totals and spreads, updated automatically each week.":com?"See the average ranking, or look at one person’s list.":st?"Manage your sync data and app settings.":"Drag ☰ or tap ▲ ▼ to reorder. Press and hold a player’s name to remove them. Use Edit tiers to move or add dividers. Positional tiers are separate from your overall tiers.";
   var activeNav=(sec==="settings"||sec==="mock"||sec==="prospects"||sec==="gametotals")?"more":sec;
   [].forEach.call(G("nav").children,function(b){b.setAttribute("aria-pressed",String(b.getAttribute("data-s")===activeNav))});
   G("pubbar").innerHTML=(rk&&!com)?pubHTML():"";
@@ -869,7 +872,11 @@ var MD={type:"redraft",teams:12,rounds:15,slot:1,ord:"snake",vary:1,flex:0,on:fa
 var MDR={redraft:[10,12,15,16],startup:[10,15,20,25],rookie:[2,3,4,5]},MDD={redraft:15,startup:20,rookie:4};
 function mdName(t){return t===MD.slot-1?"You":"Team "+(t+1)}
 function mdTeam(i){var r=Math.floor(i/MD.teams),p=i%MD.teams;return(MD.ord==="snake"&&r%2)?MD.teams-1-p:p}
-function mdDone(){return MD.picks.length>=MD.teams*MD.rounds}
+function mdDone(){
+  if(MD.picks.length>=MD.teams*MD.rounds)return true;
+  if(MD.pool.length&&mdAvail().length===0)return true;
+  return false;
+}
 function mdPool(){
   var a=[];
   if(MD.type==="rookie"){
@@ -886,15 +893,36 @@ function mdOk(t,x,rd){var c={};MD.picks.forEach(function(p){if(p.team===t){var p
   if(MD.type==="redraft"&&(x.pos==="K"||x.pos==="DEF")&&rd<MD.rounds-2)return false;
   if(MD.type!=="rookie"&&x.pos==="QB"&&(c.QB||0)>=1&&rd<8)return false;
   return true}
-function mdStart(){MD.pool=mdPool();var cap=Math.max(1,Math.floor(MD.pool.length/MD.teams));MD.capped=MD.rounds>cap;MD.rounds=Math.min(MD.rounds,cap);MD.picks=[];MD.on=true;MD.tab="avail";MD.f="ALL";MD.q="";mdFrame();mdNext()}
+function mdStart(){
+  MD.pool=mdPool();
+  MD.capped=MD.pool.length<MD.teams*MD.rounds;
+  MD.picks=[];MD.on=true;MD.tab="avail";MD.f="ALL";MD.q="";
+  mdFrame();mdNext();
+}
 function mdNext(){clearTimeout(MD.t);mdRefresh();if(!mdDone()&&mdTeam(MD.picks.length)!==MD.slot-1)MD.t=setTimeout(mdCpu,170)}
-function mdCpu(){var n=MD.picks.length;if(mdDone())return;var t=mdTeam(n),rd=Math.floor(n/MD.teams),av=mdAvail().filter(function(x){return mdOk(t,x,rd)});if(!av.length)av=mdAvail();
-  var tau=[0.5,1.5,3][MD.vary],w=av.slice(0,12).map(function(x,j){return Math.exp(-j/tau)}),r=Math.random()*w.reduce(function(a,b){return a+b},0),k=0;
+function mdCpu(){
+  var n=MD.picks.length;if(mdDone())return;
+  var t=mdTeam(n),rd=Math.floor(n/MD.teams),
+      av=mdAvail().filter(function(x){return mdOk(t,x,rd)});
+  if(!av.length)av=mdAvail();
+  if(!av.length)return;
+  var tau=[0.5,1.5,3][MD.vary],
+      w=av.slice(0,12).map(function(x,j){return Math.exp(-j/tau)}),
+      r=Math.random()*w.reduce(function(a,b){return a+b},0),k=0;
   for(;k<w.length-1;k++){r-=w[k];if(r<=0)break}
-  MD.picks.push({team:t,id:av[k].id});mdNext()}
+  MD.picks.push({team:t,id:av[k].id});mdNext();
+}
 function mockSetup(){
   var sel=function(id,o,cur){return'<select id="'+id+'">'+o.map(function(x){return'<option value="'+x[0]+'"'+(String(x[0])===String(cur)?" selected":"")+'>'+x[1]+'</option>'}).join("")+'</select>'},sl=[];
   for(var i=1;i<=MD.teams;i++)sl.push([i,"Pick "+i]);
+  var poolWarn="";
+  if(MD.type==="rookie"&&typeof PROS!=="undefined"&&PROS.list){
+    var pn=PROS.list.length;
+    var maxR=Math.floor(pn/MD.teams);
+    if(MD.rounds>maxR){
+      poolWarn='<p class="sub" style="color:#c0392b">Your prospect list has '+pn+' players, so with '+MD.teams+' teams only '+maxR+' full round'+(maxR===1?'':'s')+' can be filled. The draft will end early — add more prospects to draft '+(MD.rounds>1?MD.rounds+' rounds':'longer')+'.</p>';
+    }
+  }
   return'<div class="fmt">'+[["redraft","Redraft"],["startup","Dynasty startup"],["rookie","Rookie draft"]].map(function(x){return'<button data-mt="'+x[0]+'" aria-pressed="'+(MD.type===x[0])+'">'+x[1]+'</button>'}).join("")+'</div>'
   +'<div class="tside"><div class="mrow"><label>Teams</label>'+sel("mdT",[[8,8],[10,10],[12,12],[14,14]],MD.teams)+'</div>'
   +'<div class="mrow"><label>Rounds</label>'+sel("mdR",MDR[MD.type].map(function(x){return[x,x]}),MD.rounds)+'</div>'
@@ -903,14 +931,18 @@ function mockSetup(){
   +'<div class="mrow"><label>Flex spots</label>'+sel("mdF",[[0,"None"],[1,"1 FLEX"],[2,"2 FLEX"]],MD.flex)+'</div>'
   +'<div class="mrow"><label>Computer picks</label>'+sel("mdV",[[0,"Stick to my rankings"],[1,"Some variety"],[2,"Lots of variety"]],MD.vary)+'</div>'
   +'<p class="sub">'+(MD.type==="redraft"?"Players come from your Redraft rankings, including kickers and defenses.":MD.type==="startup"?"Players come from your Dynasty rankings.":"Players are the 2027 rookies from your Prospects list, in your prospect order. The rookie pool is small, so rounds are capped to what it can fill.")+'</p>'
+  +poolWarn
   +'<button class="pri" data-md="start" style="width:100%">Start mock draft</button></div>'}
 function mockRender(){var el=document.getElementById("mock");if(MD.on)mdFrame();else el.innerHTML=mockSetup()}
 function mdFrame(){document.getElementById("mock").innerHTML='<div class="verdict" id="mdhd"></div><div class="fmt" id="mdtabs"></div>'+(MD.tab==="avail"?'<div class="tabs" id="mdpos"></div><div class="srchw"><input id="mdq" type="search" placeholder="Search available players" autocomplete="off" value="'+esc(MD.q)+'"></div>':"")+'<div id="mdl"></div>';mdRefresh()}
 function mdShort(id){var x=id.split("|"),nm4=x[1].split(" ");return(nm4.length>1?nm4[0][0]+". "+nm4.slice(1).join(" "):x[1])}
 function mdRefresh(){
   var hd=document.getElementById("mdhd");if(!hd)return;
-  var n=MD.picks.length,tot=MD.teams*MD.rounds,done=n>=tot,t=done?0:mdTeam(n),me2=!done&&t===MD.slot-1;
-  hd.innerHTML=(done?'<b>Draft complete</b> · '+tot+' picks':'<b>Round '+(Math.floor(n/MD.teams)+1)+', pick '+(n%MD.teams+1)+'</b> (overall '+(n+1)+' of '+tot+')<br>On the clock: <b>'+mdName(t)+'</b>'+(me2?" \u2014 your pick!":"\u2026"))+(MD.capped?'<br><small>Rounds were limited to what the player pool can fill.</small>':'')
+  var n=MD.picks.length,tot=MD.teams*MD.rounds,done=mdDone(),t=done?0:mdTeam(n),me2=!done&&t===MD.slot-1;
+  var exhausted=done&&n<tot;
+  hd.innerHTML=(done
+    ?'<b>Draft complete</b> · '+n+' picks'+(exhausted?' <small>(prospect pool exhausted — ended after '+Math.ceil(n/MD.teams)+' of '+MD.rounds+' rounds)</small>':'')
+    :'<b>Round '+(Math.floor(n/MD.teams)+1)+', pick '+(n%MD.teams+1)+'</b> (overall '+(n+1)+' of '+tot+')<br>On the clock: <b>'+mdName(t)+'</b>'+(me2?" \u2014 your pick!":"\u2026"))
     +'<div class="acts2">'+(done?'':'<button class="sec" data-md="undo">Undo</button><button class="sec" data-md="auto"'+(me2?'':' disabled')+'>Auto-pick</button>')+'<button class="sec" data-md="quit">'+(done?"New mock draft":"Quit")+'</button></div>';
   document.getElementById("mdtabs").innerHTML=[["avail","Available"],["team","My team"],["board","Board"]].map(function(x){return'<button data-mtab="'+x[0]+'" aria-pressed="'+(MD.tab===x[0])+'">'+x[1]+'</button>'}).join("");
   var L=document.getElementById("mdl"),h="";
@@ -967,18 +999,51 @@ document.getElementById("more").addEventListener("click",function(e){
 var GT={data:null,open:null,timer:null};
 function gtTeamShort(abbr){var f=SS_FULLNAME[abbr]||abbr;var w=String(f).split(/\s+/);return w[w.length-1];}
 function gtColor(t){if(t>=48)return "#2f9e44";if(t>=42)return "#f0670f";return "#c92a2a";}
+
+/* Resolve the current NFL week's matchups from Sleeper so we only show games
+   being played this week (and never show the same team twice). */
+async function gtWeekMatchups(){
+  var ck="gtwm_"+new Date().toISOString().slice(0,10);
+  var c=ssCacheGet(ck,60*60*1000);
+  if(c)return c;
+  try{
+    var sr=await fetch(SLEEPER+"/state/nfl",{cache:"no-store"});
+    if(!sr.ok)return null;
+    var st=await sr.json();
+    if(!st||!st.week||!st.season)return null;
+    var sc=await fetch(SLEEPER+"/schedule/nfl",{cache:"no-store"});
+    if(!sc.ok)return null;
+    var sched=await sc.json();
+    var set={};
+    (sched||[]).forEach(function(g){
+      if(g.season===st.season&&g.week===st.week&&g.home&&g.away){
+        set[g.away+"|"+g.home]=1;
+      }
+    });
+    var out={season:st.season,week:st.week,set:set};
+    if(Object.keys(set).length)ssCacheSet(ck,out);
+    return out;
+  }catch(e){return null}
+}
 async function gtFetch(force){
   var key=ssOddsKey();
   if(!key)throw new Error("No odds API key. Add one in the Start/Sit tab.");
   var ck="gt_"+new Date().toISOString().slice(0,10)+"_"+key.slice(0,8);
   if(!force){var c=ssCacheGet(ck,10*60*1000);if(c)return c;}
+  var wk=await gtWeekMatchups();
   var u="https://api.the-odds-api.com/v4/sports/americanfootball_nfl/odds/?apiKey="+encodeURIComponent(key)+"&regions=us&markets=spreads,totals&oddsFormat=american";
   var r=await fetch(u,{cache:"no-store"});
   if(!r.ok)throw new Error("Odds API HTTP "+r.status);
   var arr=await r.json();
-  var games=[];
+  var games=[],seen={};
   (arr||[]).forEach(function(ev){
     var h=ssAbbr(ev.home_team),a=ssAbbr(ev.away_team);if(!h||!a)return;
+    if(wk&&Object.keys(wk.set).length){
+      if(!wk.set[a+"|"+h]&&!wk.set[h+"|"+a])return;
+    }
+    var dk=[a,h].sort().join("|");
+    if(seen[dk])return;
+    seen[dk]=1;
     var bms=ev.bookmakers||[];
     var bm=bms.filter(function(b){return b.key==="draftkings"})[0]||bms.filter(function(b){return b.key==="fanduel"})[0]||bms[0];
     if(!bm)return;
@@ -2383,43 +2448,45 @@ document.getElementById("updates").addEventListener("click",function(e){
 });
 
 /* ---- Prospects (2027 dynasty rookie class) ---- */
-var PROS={list:[],hidden:[],pid:null,edit:false,q:"",seeded:false};
+var PROS={list:[],hidden:[],pid:null,q:"",seeded:false};
+var prosEl=document.getElementById("prospects");
 
+/* Ranked by dynasty rookie-draft value (superflex-friendly), not NFL draft slot. */
 var PROSPECTS_SEED=[
-{n:"Jeremiah Smith",p:"WR",s:"Ohio State",bd:"2005-11-29",ov:9.2,proj:"1.01",sum:"Generational WR prospect. Elite size, hands, and body control with the route polish to win at every level. True WR1 ceiling.",g:[["Speed",8.9],["Hands",9.1],["Route Running",8.6],["YAC",8.9],["Ball Skills",9.3]]},
-{n:"Ryan Williams",p:"WR",s:"Alabama",bd:"2007-01-15",ov:8.7,proj:"1.02",sum:"Explosive playmaker with elite separation quickness. Specializes in speed and YAC — route running is still developing.",g:[["Speed",9.4],["Hands",7.9],["Route Running",7.6],["YAC",9.1],["Ball Skills",8.4]]},
-{n:"Cam Coleman",p:"WR",s:"Auburn",bd:"2005-11-22",ov:8.4,proj:"1.03",sum:"Long strider with elite ball-tracking and red-zone ability. Wins downfield with size and body control.",g:[["Speed",8.8],["Hands",7.7],["Route Running",7.4],["YAC",8.2],["Ball Skills",8.6]]},
-{n:"Dylan Raiola",p:"QB",s:"Nebraska",bd:"2005-05-10",ov:8.1,proj:"1.04",sum:"Strong-armed pocket passer with good anticipation. Mobility is average but he processes quickly and can make every throw.",g:[["Arm Strength",9.1],["Accuracy",8.2],["Decision Making",7.7],["Mobility",6.6],["Pocket Presence",8.0]]},
-{n:"Justice Haynes",p:"RB",s:"Michigan",bd:"2005-03-15",ov:8.0,proj:"1.05",sum:"Decisive, physical runner with good vision and balance through contact. Contributes as a receiver and protects the ball.",g:[["Speed",8.3],["Vision",8.2],["Power",7.7],["Receiving",7.8],["Ball Security",8.5]]},
-{n:"Cedric Baxter Jr.",p:"RB",s:"Texas",bd:"2005-06-20",ov:7.8,proj:"1.06",sum:"Well-rounded back with good size, vision, and receiving ability. Runs with patience and power.",g:[["Speed",7.8],["Vision",8.1],["Power",8.0],["Receiving",7.6],["Ball Security",8.2]]},
-{n:"Ryan Wingo",p:"WR",s:"Texas",bd:"2005-12-18",ov:7.7,proj:"1.07",sum:"Smooth, athletic receiver with good size and deep speed. Tracks the ball well with outside WR tools.",g:[["Speed",8.4],["Hands",7.3],["Route Running",7.1],["YAC",7.7],["Ball Skills",7.8]]},
-{n:"Nick Marsh",p:"WR",s:"Indiana",bd:"2005-07-22",ov:7.6,proj:"1.08",sum:"Polished route runner with reliable hands and strong contested-catch skills. Wins with technique and physicality.",g:[["Speed",7.5],["Hands",8.0],["Route Running",7.8],["YAC",7.1],["Ball Skills",7.8]]},
-{n:"Trey'Dez Green",p:"TE",s:"LSU",bd:"2006-03-19",ov:7.2,proj:"1.09",sum:"Big, athletic move TE with soft hands and surprising run-after-catch ability. Creates mismatches in the passing game.",g:[["Speed",6.7],["Hands",7.6],["Route Running",6.9],["Blocking",7.1],["Athleticism",7.9]]},
-{n:"Charlie Becker",p:"WR",s:"Indiana",bd:"2005-10-08",ov:7.1,proj:"1.10",sum:"Polished perimeter receiver with strong hands and good route feel. Reliable chain-mover with red-zone ability.",g:[["Speed",7.7],["Hands",7.5],["Route Running",7.2],["YAC",6.9],["Ball Skills",7.3]]},
-{n:"Julian Sayin",p:"QB",s:"Ohio State",bd:"2007-01-10",ov:7.0,proj:"1.11",sum:"Accurate, quick-processing QB with good pocket presence and timing. Distributes the ball well.",g:[["Arm Strength",7.8],["Accuracy",8.3],["Decision Making",7.9],["Mobility",6.8],["Pocket Presence",7.7]]},
-{n:"Jadan Baugh",p:"RB",s:"Florida",bd:"2006-02-14",ov:6.9,proj:"1.12",sum:"Tough, compact runner with good vision and balance. Runs through contact and has shown reliable hands out of the backfield.",g:[["Speed",7.3],["Vision",7.5],["Power",7.1],["Receiving",6.7],["Ball Security",7.4]]},
-{n:"DJ Lagway",p:"QB",s:"Florida",bd:"2005-09-05",ov:6.9,proj:"Early 2nd",sum:"Big-armed, athletic QB with standout playmaking ability. Decision-making and accuracy remain areas to refine.",g:[["Arm Strength",8.6],["Accuracy",6.7],["Decision Making",6.6],["Mobility",8.3],["Pocket Presence",7.1]]},
-{n:"Nyckoles Harbor",p:"WR",s:"South Carolina",bd:"2005-08-30",ov:6.8,proj:"Early 2nd",sum:"Elite athlete with rare speed and size. Still developing as a route runner but offers enormous upside as a field-stretcher.",g:[["Speed",9.5],["Hands",5.9],["Route Running",5.7],["YAC",7.8],["Ball Skills",6.4]]},
-{n:"Taylor Tatum",p:"RB",s:"Oklahoma",bd:"2006-01-25",ov:6.7,proj:"2nd",sum:"Versatile back with good burst and receiving ability. Contributes on all three downs.",g:[["Speed",7.4],["Vision",6.9],["Power",6.4],["Receiving",6.7],["Ball Security",7.1]]},
-{n:"Bryant Wesco Jr.",p:"WR",s:"Clemson",bd:"2006-04-12",ov:6.6,proj:"2nd",sum:"Long, athletic receiver with good hands and body control. Can make plays downfield and in traffic.",g:[["Speed",7.5],["Hands",6.9],["Route Running",6.7],["YAC",6.8],["Ball Skills",7.1]]},
+{n:"Jeremiah Smith",p:"WR",s:"Ohio State",bd:"2005-11-29",ov:9.4,proj:"1.01",sum:"Generational WR prospect. Elite size, hands, and body control with the route polish to win at every level. True WR1 ceiling.",g:[["Speed",9.0],["Hands",9.6],["Route Running",9.2],["YAC",9.3],["Ball Skills",9.5]]},
+{n:"Charlie Becker",p:"WR",s:"Indiana",bd:"2005-10-08",ov:9.0,proj:"1.02",sum:"Elite perimeter receiver with strong hands, crisp route feel, and red-zone ability. Ascending star with WR1 upside.",g:[["Speed",8.5],["Hands",8.9],["Route Running",8.8],["YAC",8.2],["Ball Skills",8.8]]},
+{n:"Ryan Williams",p:"WR",s:"Alabama",bd:"2007-01-15",ov:8.7,proj:"1.03",sum:"Explosive playmaker with elite separation quickness. Specializes in speed and YAC — route running is still developing.",g:[["Speed",9.5],["Hands",8.2],["Route Running",8.1],["YAC",9.1],["Ball Skills",8.6]]},
+{n:"Cam Coleman",p:"WR",s:"Auburn",bd:"2005-11-22",ov:8.5,proj:"1.04",sum:"Long strider with elite ball-tracking and red-zone ability. Wins downfield with size and body control.",g:[["Speed",8.8],["Hands",8.0],["Route Running",8.0],["YAC",8.3],["Ball Skills",8.8]]},
+{n:"Dylan Raiola",p:"QB",s:"Nebraska",bd:"2005-05-10",ov:8.2,proj:"1.05",sum:"Strong-armed pocket passer with good anticipation. Mobility is average but he processes quickly and can make every throw.",g:[["Arm Strength",9.2],["Accuracy",8.6],["Decision Making",8.1],["Mobility",6.8],["Pocket Presence",8.4]]},
+{n:"Justice Haynes",p:"RB",s:"Michigan",bd:"2005-03-15",ov:8.1,proj:"1.06",sum:"Decisive, physical runner with good vision and balance through contact. Contributes as a receiver and protects the ball.",g:[["Speed",8.4],["Vision",8.4],["Power",7.9],["Receiving",8.0],["Ball Security",8.6]]},
+{n:"Cedric Baxter Jr.",p:"RB",s:"Texas",bd:"2005-06-20",ov:7.9,proj:"1.07",sum:"Well-rounded back with good size, vision, and receiving ability. Runs with patience and power.",g:[["Speed",7.9],["Vision",8.2],["Power",8.1],["Receiving",7.7],["Ball Security",8.3]]},
+{n:"Ryan Wingo",p:"WR",s:"Texas",bd:"2005-12-18",ov:7.8,proj:"1.08",sum:"Smooth, athletic receiver with good size and deep speed. Tracks the ball well with outside WR tools.",g:[["Speed",8.5],["Hands",7.6],["Route Running",7.5],["YAC",7.9],["Ball Skills",8.0]]},
+{n:"Nick Marsh",p:"WR",s:"Indiana",bd:"2005-07-22",ov:7.7,proj:"1.09",sum:"Polished route runner with reliable hands and strong contested-catch skills. Wins with technique and physicality.",g:[["Speed",7.6],["Hands",8.1],["Route Running",8.0],["YAC",7.2],["Ball Skills",8.0]]},
+{n:"Trey'Dez Green",p:"TE",s:"LSU",bd:"2006-03-19",ov:7.3,proj:"1.10",sum:"Big, athletic move TE with soft hands and surprising run-after-catch ability. Creates mismatches in the passing game.",g:[["Speed",6.9],["Hands",7.8],["Route Running",7.2],["Blocking",7.2],["Athleticism",8.2]]},
+{n:"Julian Sayin",p:"QB",s:"Ohio State",bd:"2007-01-10",ov:7.5,proj:"1.11",sum:"Accurate, quick-processing QB with good pocket presence and timing. Distributes the ball well.",g:[["Arm Strength",8.1],["Accuracy",8.5],["Decision Making",8.1],["Mobility",6.8],["Pocket Presence",7.8]]},
+{n:"Jadan Baugh",p:"RB",s:"Florida",bd:"2006-02-14",ov:7.1,proj:"1.12",sum:"Tough, compact runner with good vision and balance. Runs through contact and has shown reliable hands out of the backfield.",g:[["Speed",7.3],["Vision",7.6],["Power",7.2],["Receiving",6.8],["Ball Security",7.5]]},
+{n:"DJ Lagway",p:"QB",s:"Florida",bd:"2005-09-05",ov:7.2,proj:"Early 2nd",sum:"Big-armed, athletic QB with standout playmaking ability. Decision-making and accuracy remain areas to refine.",g:[["Arm Strength",8.4],["Accuracy",6.6],["Decision Making",6.5],["Mobility",8.2],["Pocket Presence",7.0]]},
+{n:"Nyckoles Harbor",p:"WR",s:"South Carolina",bd:"2005-08-30",ov:6.9,proj:"Early 2nd",sum:"Elite athlete with rare speed and size. Still developing as a route runner but offers enormous upside as a field-stretcher.",g:[["Speed",9.4],["Hands",5.8],["Route Running",5.6],["YAC",7.6],["Ball Skills",6.3]]},
+{n:"Taylor Tatum",p:"RB",s:"Oklahoma",bd:"2006-01-25",ov:6.8,proj:"2nd",sum:"Versatile back with good burst and receiving ability. Contributes on all three downs.",g:[["Speed",7.4],["Vision",7.0],["Power",6.5],["Receiving",6.8],["Ball Security",7.1]]},
+{n:"Bryant Wesco Jr.",p:"WR",s:"Clemson",bd:"2006-04-12",ov:6.7,proj:"2nd",sum:"Long, athletic receiver with good hands and body control. Can make plays downfield and in traffic.",g:[["Speed",7.3],["Hands",6.7],["Route Running",6.5],["YAC",6.6],["Ball Skills",6.9]]},
 {n:"Nate Frazier",p:"RB",s:"Georgia",bd:"2005-12-03",ov:6.5,proj:"2nd",sum:"Compact, decisive runner with good vision and burst. Productive in a crowded backfield.",g:[["Speed",7.1],["Vision",6.9],["Power",6.5],["Receiving",6.2],["Ball Security",7.0]]},
-{n:"LaNorris Sellers",p:"QB",s:"South Carolina",bd:"2005-06-08",ov:6.3,proj:"Late 2nd",sum:"Big, athletic QB with a strong arm and impressive mobility. Consistency as a passer is the key.",g:[["Arm Strength",7.7],["Accuracy",5.9],["Decision Making",5.7],["Mobility",8.6],["Pocket Presence",6.1]]},
+{n:"LaNorris Sellers",p:"QB",s:"South Carolina",bd:"2005-06-08",ov:6.4,proj:"Late 2nd",sum:"Big, athletic QB with a strong arm and impressive mobility. Consistency as a passer is the key.",g:[["Arm Strength",7.5],["Accuracy",5.7],["Decision Making",5.5],["Mobility",8.4],["Pocket Presence",5.9]]},
 {n:"Jamari Johnson",p:"TE",s:"Louisville",bd:"2005-09-20",ov:6.2,proj:"Late 2nd",sum:"Receiving TE with good hands and route feel. Finds open space and is a dependable intermediate option.",g:[["Speed",6.4],["Hands",6.8],["Route Running",6.3],["Blocking",6.2],["Athleticism",6.7]]},
-{n:"Austin Simmons",p:"QB",s:"Ole Miss",bd:"2006-06-15",ov:6.1,proj:"3rd",sum:"Dual-threat QB with good mobility and arm talent. Still developing as a passer.",g:[["Arm Strength",7.2],["Accuracy",6.5],["Decision Making",6.1],["Mobility",7.1],["Pocket Presence",6.3]]},
+{n:"Austin Simmons",p:"QB",s:"Ole Miss",bd:"2006-06-15",ov:6.1,proj:"3rd",sum:"Dual-threat QB with good mobility and arm talent. Still developing as a passer.",g:[["Arm Strength",7.0],["Accuracy",6.3],["Decision Making",5.9],["Mobility",6.9],["Pocket Presence",6.1]]},
 {n:"Duce Robinson",p:"TE",s:"USC",bd:"2005-04-28",ov:6.0,proj:"3rd",sum:"Big, athletic TE with excellent size and catch radius. Creates mismatches but blocking needs work.",g:[["Speed",6.2],["Hands",6.6],["Route Running",6.0],["Blocking",5.8],["Athleticism",6.8]]},
-{n:"Drew Mestemaker",p:"QB",s:"North Texas",bd:"2005-08-05",ov:6.0,proj:"3rd",sum:"Strong-armed small-school QB with good size. Will need to adjust to the speed of the NFL.",g:[["Arm Strength",7.5],["Accuracy",6.4],["Decision Making",5.9],["Mobility",5.5],["Pocket Presence",6.2]]},
-{n:"Luke Hasz",p:"TE",s:"Ole Miss",bd:"2005-07-11",ov:5.9,proj:"3rd",sum:"Reliable receiving TE with good hands and route feel. Finds open space consistently.",g:[["Speed",6.0],["Hands",6.5],["Route Running",6.1],["Blocking",5.7],["Athleticism",6.1]]},
-{n:"Daylan McCutcheon",p:"WR",s:"Florida State",bd:"2006-05-08",ov:5.8,proj:"3rd",sum:"Quick, shifty receiver with good separation ability. Reliable in the short and intermediate game.",g:[["Speed",6.4],["Hands",6.2],["Route Running",6.3],["YAC",6.1],["Ball Skills",6.0]]},
-{n:"Reed Harris",p:"WR",s:"Boston College",bd:"2005-11-10",ov:5.7,proj:"3rd-4th",sum:"Fast, long-striding receiver with good ball-tracking ability. Vertical threat with developmental upside.",g:[["Speed",6.8],["Hands",5.9],["Route Running",5.6],["YAC",5.8],["Ball Skills",6.0]]},
-{n:"Kewan Lacy",p:"RB",s:"Ole Miss",bd:"2006-03-02",ov:5.6,proj:"4th",sum:"Quick, decisive runner with good burst. Has shown reliable hands out of the backfield.",g:[["Speed",6.6],["Vision",6.0],["Power",5.7],["Receiving",5.4],["Ball Security",6.1]]},
-{n:"KJ Duff",p:"WR",s:"Maryland",bd:"2006-01-18",ov:5.5,proj:"4th",sum:"Big-bodied receiver who wins with size and catch radius. Effective in the red zone.",g:[["Speed",6.2],["Hands",5.8],["Route Running",5.4],["YAC",5.5],["Ball Skills",5.9]]},
-{n:"Deuce Alexander",p:"WR",s:"Stanford",bd:"2005-12-25",ov:5.4,proj:"4th",sum:"Possession receiver with reliable hands and good feel for zone coverage. Limited upside but dependable.",g:[["Speed",6.1],["Hands",5.6],["Route Running",5.3],["YAC",5.5],["Ball Skills",5.7]]},
-{n:"Jacory Barney Jr.",p:"WR",s:"Nebraska",bd:"2006-07-22",ov:5.3,proj:"4th",sum:"Fast, versatile receiver who can win vertically and after the catch. Big-play threat.",g:[["Speed",6.7],["Hands",5.3],["Route Running",5.0],["YAC",5.6],["Ball Skills",5.4]]},
-{n:"Quintrevion Wisner",p:"RB",s:"Texas",bd:"2005-10-30",ov:5.2,proj:"4th-5th",sum:"Patient, one-cut runner with good vision. Has shown soft hands as a receiver.",g:[["Speed",5.8],["Vision",5.9],["Power",5.4],["Receiving",5.1],["Ball Security",5.7]]},
-{n:"Jaden Reddell",p:"TE",s:"Georgia",bd:"2005-11-15",ov:5.1,proj:"5th",sum:"Athletic TE with good size and hands. Developing route runner with upside.",g:[["Speed",5.5],["Hands",5.8],["Route Running",5.2],["Blocking",5.0],["Athleticism",5.6]]},
-{n:"Gatlin Bair",p:"WR",s:"Oregon",bd:"2005-12-08",ov:5.0,proj:"5th",sum:"Fast, long-striding receiver with good ball-tracking ability. Vertical threat with developmental upside.",g:[["Speed",6.9],["Hands",5.0],["Route Running",4.7],["YAC",5.1],["Ball Skills",5.3]]},
-{n:"Jackson Harris",p:"WR",s:"TBD",bd:"2006-02-28",ov:4.9,proj:"5th",sum:"Verify school and birthdate. Athletic receiver with good size and developmental traits.",g:[["Speed",5.8],["Hands",5.1],["Route Running",4.9],["YAC",5.0],["Ball Skills",5.2]]},
-{n:"Dylan Riley",p:"RB",s:"TBD",bd:"2006-01-12",ov:4.8,proj:"5th-6th",sum:"Verify school and birthdate. Compact runner with good vision and balance.",g:[["Speed",5.6],["Vision",5.3],["Power",5.0],["Receiving",4.7],["Ball Security",5.4]]}
+{n:"Drew Mestemaker",p:"QB",s:"North Texas",bd:"2005-08-05",ov:5.9,proj:"3rd",sum:"Strong-armed small-school QB with good size. Will need to adjust to the speed of the NFL.",g:[["Arm Strength",7.5],["Accuracy",6.4],["Decision Making",5.9],["Mobility",5.5],["Pocket Presence",6.2]]},
+{n:"Luke Hasz",p:"TE",s:"Ole Miss",bd:"2005-07-11",ov:5.8,proj:"3rd",sum:"Reliable receiving TE with good hands and route feel. Finds open space consistently.",g:[["Speed",6.0],["Hands",6.5],["Route Running",6.1],["Blocking",5.7],["Athleticism",6.1]]},
+{n:"Daylan McCutcheon",p:"WR",s:"Florida State",bd:"2006-05-08",ov:5.7,proj:"3rd",sum:"Quick, shifty receiver with good separation ability. Reliable in the short and intermediate game.",g:[["Speed",6.2],["Hands",6.0],["Route Running",6.1],["YAC",5.9],["Ball Skills",5.8]]},
+{n:"Reed Harris",p:"WR",s:"Boston College",bd:"2005-11-10",ov:5.6,proj:"3rd-4th",sum:"Fast, long-striding receiver with good ball-tracking ability. Vertical threat with developmental upside.",g:[["Speed",6.6],["Hands",5.7],["Route Running",5.4],["YAC",5.6],["Ball Skills",5.8]]},
+{n:"Kewan Lacy",p:"RB",s:"Ole Miss",bd:"2006-03-02",ov:5.5,proj:"4th",sum:"Quick, decisive runner with good burst. Has shown reliable hands out of the backfield.",g:[["Speed",6.4],["Vision",5.8],["Power",5.5],["Receiving",5.2],["Ball Security",5.9]]},
+{n:"KJ Duff",p:"WR",s:"Maryland",bd:"2006-01-18",ov:5.4,proj:"4th",sum:"Big-bodied receiver who wins with size and catch radius. Effective in the red zone.",g:[["Speed",6.2],["Hands",5.8],["Route Running",5.4],["YAC",5.5],["Ball Skills",5.9]]},
+{n:"Deuce Alexander",p:"WR",s:"Stanford",bd:"2005-12-25",ov:5.3,proj:"4th",sum:"Possession receiver with reliable hands and good feel for zone coverage. Limited upside but dependable.",g:[["Speed",6.1],["Hands",5.6],["Route Running",5.3],["YAC",5.5],["Ball Skills",5.7]]},
+{n:"Jacory Barney Jr.",p:"WR",s:"Nebraska",bd:"2006-07-22",ov:5.2,proj:"4th",sum:"Fast, versatile receiver who can win vertically and after the catch. Big-play threat.",g:[["Speed",6.7],["Hands",5.3],["Route Running",5.0],["YAC",5.6],["Ball Skills",5.4]]},
+{n:"Quintrevion Wisner",p:"RB",s:"Texas",bd:"2005-10-30",ov:5.1,proj:"4th-5th",sum:"Patient, one-cut runner with good vision. Has shown soft hands as a receiver.",g:[["Speed",5.8],["Vision",5.9],["Power",5.4],["Receiving",5.1],["Ball Security",5.7]]},
+{n:"Jaden Reddell",p:"TE",s:"Georgia",bd:"2005-11-15",ov:5.0,proj:"5th",sum:"Athletic TE with good size and hands. Developing route runner with upside.",g:[["Speed",5.5],["Hands",5.8],["Route Running",5.2],["Blocking",5.0],["Athleticism",5.6]]},
+{n:"Gatlin Bair",p:"WR",s:"Oregon",bd:"2005-12-08",ov:4.9,proj:"5th",sum:"Fast, long-striding receiver with good ball-tracking ability. Vertical threat with developmental upside.",g:[["Speed",6.9],["Hands",5.0],["Route Running",4.7],["YAC",5.1],["Ball Skills",5.3]]},
+{n:"Jackson Harris",p:"WR",s:"Washington",bd:"2006-02-28",ov:4.8,proj:"5th",sum:"Athletic receiver with good size and developmental traits. Needs refinement as a route runner.",g:[["Speed",5.8],["Hands",5.1],["Route Running",4.9],["YAC",5.0],["Ball Skills",5.2]]},
+{n:"Dylan Riley",p:"RB",s:"UCF",bd:"2006-01-12",ov:4.7,proj:"5th-6th",sum:"Compact runner with good vision and balance. Projects as a depth or committee back.",g:[["Speed",5.6],["Vision",5.3],["Power",5.0],["Receiving",4.7],["Ball Security",5.4]]}
 ];
 
 function prosAge(p){
@@ -2434,7 +2501,7 @@ function prosId(){return "pr"+Math.random().toString(36).slice(2,10);}
 
 function prosLoad(){
   var saved=null;
-  try{saved=JSON.parse(localStorage.getItem("ffr_pros2")||"null");}catch(e){}
+  try{saved=JSON.parse(localStorage.getItem("ffr_pros3")||"null");}catch(e){}
   if(saved&&Array.isArray(saved.list)&&saved.list.length){
     PROS.list=saved.list;
     PROS.hidden=Array.isArray(saved.hidden)?saved.hidden:[];
@@ -2451,10 +2518,33 @@ function prosLoad(){
   PROS.seeded=true;
 }
 function prosSave(){
-  try{localStorage.setItem("ffr_pros2",JSON.stringify({list:PROS.list,hidden:PROS.hidden}));}catch(e){}
+  try{localStorage.setItem("ffr_pros3",JSON.stringify({list:PROS.list,hidden:PROS.hidden}));}catch(e){}
 }
+
+function prosEditNumber(el, cur, min, max, onDone){
+  var inp=document.createElement("input");
+  inp.type="number";inp.min=min;inp.max=max;inp.step=0.1;inp.value=cur;
+  inp.setAttribute("inputmode","decimal");
+  inp.style.cssText="width:64px;text-align:right;padding:4px;font-size:14px;border:1px solid var(--accent);border-radius:4px;background:var(--bg);color:var(--ink)";
+  el.parentNode.replaceChild(inp, el);
+  inp.focus(); inp.select();
+  var done=false;
+  function commit(){
+    if(done)return; done=true;
+    var v=parseFloat(inp.value);
+    if(isNaN(v))v=cur;
+    v=Math.max(min,Math.min(max,v));
+    onDone(v);
+  }
+  inp.addEventListener("blur",commit);
+  inp.addEventListener("keydown",function(ev){
+    if(ev.key==="Enter"){ev.preventDefault();inp.blur();}
+    else if(ev.key==="Escape"){ev.preventDefault();done=true;renderProspects();}
+  });
+}
+
 function renderProspects(keepFocus){
-  var el=document.getElementById("prospects");if(!el)return;
+  if(!prosEl)return;
   if(PROS.pid!=null){
     var x=null;for(var i=0;i<PROS.list.length;i++){if(PROS.list[i].id===PROS.pid){x=PROS.list[i];break;}}
     if(!x){PROS.pid=null;return renderProspects();}
@@ -2463,23 +2553,23 @@ function renderProspects(keepFocus){
     var h='<button class="sec pr-back" id="prback">← Back to Prospects</button>';
     h+='<div class="pr-card"><div class="pr-head"><div class="pr-rank">'+rank+'</div>'
       +'<div class="pr-info"><b><span class="pr-nm">'+esc(x.n)+'</span><span class="pr-pill" style="background:var(--'+x.p+')">'+esc(x.p)+'</span></b>'
-      +'<span class="pr-team">'+esc(x.s)+(age?' · Age '+age:'')+'</span></div>'
-      +'<div class="pr-ov-big"><b>'+(+x.ov||0).toFixed(1)+'</b><span>Overall</span></div></div>';
+      +'<span class="pr-team"><span class="pr-edit" data-prosschool="'+x.id+'">'+esc(x.s)+'</span>'+(age?' · Age '+age:'')+'</span></div>'
+      +'<div class="pr-ov-big"><b class="pr-edit" data-prosedov="'+x.id+'" title="Tap to edit">'+(+x.ov||0).toFixed(1)+'</b><span>Overall</span></div></div>';
     h+='<p class="pr-summary">'+esc(x.sum)+'</p>';
     if(x.proj)h+='<div class="pr-proj" style="margin-top:8px">Dynasty rookie draft: '+esc(x.proj)+'</div>';
     if(x.g&&x.g.length){
-      h+='<div class="pr-attrs">'+x.g.map(function(a){
+      h+='<div class="pr-attrs">'+x.g.map(function(a, ai){
         var v=Math.max(0,Math.min(10,+a[1]||0));
-        return'<div class="pr-attr"><div class="pr-attr-top"><span>'+esc(a[0])+'</span><b>'+v.toFixed(1)+' / 10</b></div><div class="pr-bar"><i style="width:'+(v*10)+'%"></i></div></div>';
+        return'<div class="pr-attr"><div class="pr-attr-top"><span>'+esc(a[0])+'</span><b class="pr-edit" data-prosga="'+x.id+':'+ai+'" title="Tap to edit">'+v.toFixed(1)+' / 10</b></div><div class="pr-bar"><i style="width:'+(v*10)+'%"></i></div></div>';
       }).join("")+'</div>';
     }
     h+='</div>';
-    el.innerHTML=h;return;
+    prosEl.innerHTML=h;return;
   }
   var q=(PROS.q||"").toLowerCase();
   var list=PROS.list;
   if(q){list=list.filter(function(p){return (p.n+" "+p.p+" "+p.s).toLowerCase().indexOf(q)>=0;});}
-  var h2='<div class="ssnote">2027 dynasty rookie class ranked by dynasty fantasy value. Overall grade out of 10 (10 = generational). Tap a prospect to view details.</div>';
+  var h2='<div class="ssnote">2027 dynasty rookie class ranked by dynasty rookie-draft value. Drag ☰ or tap ▲▼ to reorder at any time. Tap a grade to edit it. Tap a prospect for details.</div>';
   h2+='<div class="srchw"><input id="prosq" type="search" placeholder="Search prospects" autocomplete="off" value="'+esc(PROS.q||'')+'"></div>';
   if(!list.length){
     h2+='<div class="empty">'+(q?'No prospects match your search.':'No prospects yet. Add one below.')+'</div>';
@@ -2488,31 +2578,28 @@ function renderProspects(keepFocus){
       var idx=PROS.list.indexOf(p);
       var age=prosAge(p);
       h2+='<div class="row pros-row" data-prosid="'+p.id+'" style="--c:var(--'+p.p+')">'
+        +(!q?'<div class="grip" title="Drag to reorder">☰</div>':'')
         +'<div class="rk">'+(idx+1)+'</div>'
         +'<div class="nm"><b>'+esc(p.n)+'</b>'
         +'<span>'+esc(p.p)+' · '+esc(p.s)+(age?' · Age '+age:'')+'</span></div>'
-        +'<div class="pr-ov-badge" title="Overall grade">'+(+p.ov||0).toFixed(1)+'</div>'
-        +(PROS.edit?'<div class="btns">'
-          +'<button class="ic" data-prosmv="up" data-prosid="'+p.id+'"'+(idx===0?' disabled':'')+' aria-label="Move up">▲</button>'
-          +'<button class="ic" data-prosmv="down" data-prosid="'+p.id+'"'+(idx===PROS.list.length-1?' disabled':'')+' aria-label="Move down">▼</button>'
-          +'<button class="ic" data-prosmv="del" data-prosid="'+p.id+'" aria-label="Remove">✕</button>'
-          +'</div>':'')
-        +'</div>';
+        +'<div class="pr-ov-badge pr-edit" data-prosedov="'+p.id+'" title="Tap to edit overall grade">'+(+p.ov||0).toFixed(1)+'</div>'
+        +'<div class="btns">'
+        +'<button class="ic" data-prosmv="up" data-prosid="'+p.id+'"'+(idx===0?' disabled':'')+' aria-label="Move up">▲</button>'
+        +'<button class="ic" data-prosmv="down" data-prosid="'+p.id+'"'+(idx===PROS.list.length-1?' disabled':'')+' aria-label="Move down">▼</button>'
+        +'<button class="ic" data-prosmv="del" data-prosid="'+p.id+'" aria-label="Remove">✕</button>'
+        +'</div></div>';
     });
   }
-  h2+='<button class="addt" id="prosedit">'+(PROS.edit?'Done editing':'Edit order')+'</button>';
   h2+='<div class="add"><h2>Add a prospect</h2><div class="f">'
     +'<input id="prosnm" placeholder="Full name" maxlength="50" autocomplete="off">'
     +'<select id="prospos"><option>QB</option><option>RB</option><option>WR</option><option>TE</option></select>'
     +'<input id="prosschool" placeholder="College" maxlength="30" style="max-width:130px" autocomplete="off">'
     +'<input id="prosov" type="number" min="0" max="10" step="0.1" placeholder="OV" value="5.0" style="width:70px;flex:none">'
     +'<button class="pri" id="prosadd">Add</button></div>'
-    +'<p class="sub" style="margin:8px 0 0">Adding a prospect will not change its rank order — use Edit order to move it. Birthdate is not set for manually added prospects; age will not show until added to the seed.</p></div>';
-  el.innerHTML=h2;
+    +'<p class="sub" style="margin:8px 0 0">New prospects are added to the bottom — drag or use ▲▼ to move them. School and grades are editable by tapping them.</p></div>';
+  prosEl.innerHTML=h2;
   var inp=document.getElementById("prosq");
   if(inp)inp.oninput=function(){PROS.q=this.value.trim();renderProspects(true);};
-  var ed=document.getElementById("prosedit");
-  if(ed)ed.onclick=function(){PROS.edit=!PROS.edit;renderProspects();};
   var addb=document.getElementById("prosadd");
   if(addb)addb.onclick=prosAdd;
   var nm=document.getElementById("prosnm");
@@ -2525,7 +2612,7 @@ function prosAdd(){
   var s=nm.value.trim();
   if(!s){nm.focus();return;}
   var pos=document.getElementById("prospos").value;
-  var school=(document.getElementById("prosschool")||{value:""}).value.trim()||"TBD";
+  var school=(document.getElementById("prosschool")||{value:""}).value.trim()||"Unlisted";
   var ov=parseFloat((document.getElementById("prosov")||{value:"5.0"}).value);
   if(isNaN(ov))ov=5.0;
   var key=pos+"|"+s;
@@ -2537,44 +2624,130 @@ function prosAdd(){
   PROS.list.push({id:prosId(),n:s,p:pos,s:school,bd:null,ov:ov,proj:"",sum:"Manually added prospect.",g:[]});
   prosSave();nm.value="";renderProspects();
 }
+
+/* ---- editable order: drag + ▲▼ (always on) ---- */
+var dgP=null,prosDragJustEnded=false;
+function prosPlace(){
+  if(!dgP)return;
+  var rows=Array.prototype.filter.call(prosEl.children,function(c){
+    return c!==dgP.row && c!==dgP.ph && c.classList.contains("pros-row");
+  });
+  var before=null;
+  for(var i=0;i<rows.length;i++){
+    var r=rows[i].getBoundingClientRect();
+    if(dgP.y<r.top+r.height/2){before=rows[i];break;}
+  }
+  if(before){
+    if(dgP.ph.nextSibling!==before)prosEl.insertBefore(dgP.ph,before);
+  }else{
+    var addBox=prosEl.querySelector(".add");
+    if(addBox)prosEl.insertBefore(dgP.ph,addBox);
+    else prosEl.appendChild(dgP.ph);
+  }
+}
+function prosTick(){
+  if(!dgP||!dgP.on)return;
+  if(dgP.y<150)window.scrollBy(0,-14);
+  else if(dgP.y>window.innerHeight-80)window.scrollBy(0,14);
+  prosPlace();
+  requestAnimationFrame(prosTick);
+}
+function prosApplyDom(){
+  var rows=Array.prototype.filter.call(prosEl.children,function(c){return c.classList.contains("pros-row");});
+  var byId={};PROS.list.forEach(function(p){byId[p.id]=p;});
+  var newList=[];
+  rows.forEach(function(r){var id=r.getAttribute("data-prosid");if(byId[id])newList.push(byId[id]);});
+  PROS.list.forEach(function(p){if(newList.indexOf(p)<0)newList.push(p);});
+  PROS.list=newList;
+  prosSave();
+  renderProspects();
+}
+
 var prosLp=null,prosLpFired=false;
-document.getElementById("prospects").addEventListener("click",function(e){
+
+prosEl.addEventListener("click",function(e){
+  if(prosDragJustEnded){prosDragJustEnded=false;return;}
   if(prosLpFired){prosLpFired=false;return;}
+  var ovEl=e.target.closest("[data-prosedov]");
+  if(ovEl){
+    var id=ovEl.getAttribute("data-prosedov");
+    var p=null;for(var i=0;i<PROS.list.length;i++){if(PROS.list[i].id===id){p=PROS.list[i];break;}}
+    if(p){prosEditNumber(ovEl,(+p.ov||0),0,10,function(v){p.ov=+v.toFixed(1);prosSave();renderProspects();});}
+    return;
+  }
+  var gaEl=e.target.closest("[data-prosga]");
+  if(gaEl){
+    var parts=gaEl.getAttribute("data-prosga").split(":");
+    var pid=parts[0],ai=+parts[1];
+    var p2=null;for(var k=0;k<PROS.list.length;k++){if(PROS.list[k].id===pid){p2=PROS.list[k];break;}}
+    if(p2&&p2.g&&p2.g[ai]){
+      prosEditNumber(gaEl,(+p2.g[ai][1]||0),0,10,function(v){p2.g[ai][1]=+v.toFixed(1);prosSave();renderProspects();});
+    }
+    return;
+  }
+  var schEl=e.target.closest("[data-prosschool]");
+  if(schEl){
+    var id3=schEl.getAttribute("data-prosschool");
+    var p3=null;for(var m=0;m<PROS.list.length;m++){if(PROS.list[m].id===id3){p3=PROS.list[m];break;}}
+    if(p3){
+      var inp=document.createElement("input");
+      inp.type="text";inp.value=p3.s;inp.maxLength=30;
+      inp.style.cssText="width:160px;padding:4px;font-size:14px;border:1px solid var(--accent);border-radius:4px;background:var(--bg);color:var(--ink)";
+      schEl.parentNode.replaceChild(inp, schEl);
+      inp.focus();inp.select();
+      var d3=false;
+      function c3(){if(d3)return;d3=true;var v=inp.value.trim()||p3.s;p3.s=v;prosSave();renderProspects();}
+      inp.addEventListener("blur",c3);
+      inp.addEventListener("keydown",function(ev){if(ev.key==="Enter"){ev.preventDefault();inp.blur();}else if(ev.key==="Escape"){ev.preventDefault();d3=true;renderProspects();}});
+    }
+    return;
+  }
   var b=e.target.closest("button");
   if(b){
     if(b.id==="prback"){PROS.pid=null;renderProspects();window.scrollTo(0,0);return;}
     var mv=b.getAttribute("data-prosmv");
     if(mv){
-      var pid=b.getAttribute("data-prosid");
-      var i=-1;for(var k=0;k<PROS.list.length;k++){if(PROS.list[k].id===pid){i=k;break;}}
-      if(i<0)return;
+      var pid4=b.getAttribute("data-prosid");
+      var i2=-1;for(var n2=0;n2<PROS.list.length;n2++){if(PROS.list[n2].id===pid4){i2=n2;break;}}
+      if(i2<0)return;
       if(mv==="del"){
-        var p=PROS.list[i];
-        ask("Remove "+p.n+" from prospects?","Remove",function(){
-          if(PROS.hidden.indexOf(prosKey(p))<0)PROS.hidden.push(prosKey(p));
-          PROS.list.splice(i,1);prosSave();renderProspects();
+        var pp=PROS.list[i2];
+        ask("Remove "+pp.n+" from prospects?","Remove",function(){
+          if(PROS.hidden.indexOf(prosKey(pp))<0)PROS.hidden.push(prosKey(pp));
+          PROS.list.splice(i2,1);prosSave();renderProspects();
         });
         return;
       }
-      if(mv==="up"&&i>0){var t=PROS.list[i];PROS.list[i]=PROS.list[i-1];PROS.list[i-1]=t;prosSave();renderProspects();return;}
-      if(mv==="down"&&i<PROS.list.length-1){var t2=PROS.list[i];PROS.list[i]=PROS.list[i+1];PROS.list[i+1]=t2;prosSave();renderProspects();return;}
+      if(mv==="up"&&i2>0){var t=PROS.list[i2];PROS.list[i2]=PROS.list[i2-1];PROS.list[i2-1]=t;prosSave();renderProspects();return;}
+      if(mv==="down"&&i2<PROS.list.length-1){var t2=PROS.list[i2];PROS.list[i2]=PROS.list[i2+1];PROS.list[i2+1]=t2;prosSave();renderProspects();return;}
       return;
     }
     return;
   }
   var row=e.target.closest("[data-prosid]");
-  if(row&&!PROS.edit){
-    PROS.pid=row.getAttribute("data-prosid");
-    renderProspects();window.scrollTo(0,0);
-  }
+  if(row){PROS.pid=row.getAttribute("data-prosid");renderProspects();window.scrollTo(0,0);}
 });
-document.getElementById("prospects").addEventListener("pointerdown",function(e){
-  if(PROS.pid!=null||PROS.edit)return;
+
+prosEl.addEventListener("pointerdown",function(e){
+  prosDragJustEnded=false;
+  if(PROS.pid!=null)return;
+  if(e.button>0)return;
   if(e.target.closest("button"))return;
-  var row=e.target.closest("[data-prosid]");if(!row)return;
-  var pid=row.getAttribute("data-prosid");
+  if(e.target.closest("input,select"))return;
+  var gripEl=e.target.closest(".grip");
+  if(gripEl&&!PROS.q){
+    var row=gripEl.closest(".pros-row");
+    if(!row)return;
+    dgP={row:row,y0:e.clientY,y:e.clientY,on:false,pid:e.pointerId};
+    return;
+  }
+  var nm2=e.target.closest(".nm");
+  if(!nm2)return;
+  var row2=nm2.closest(".pros-row");
+  if(!row2)return;
+  var pid2=row2.getAttribute("data-prosid");
   prosLpFired=false;
-  prosLp={pid:pid,x:e.clientX,y:e.clientY,t:setTimeout(function(){
+  prosLp={pid:pid2,x:e.clientX,y:e.clientY,t:setTimeout(function(){
     var id=prosLp?prosLp.pid:null;prosLp=null;
     if(!id)return;
     prosLpFired=true;
@@ -2587,12 +2760,52 @@ document.getElementById("prospects").addEventListener("pointerdown",function(e){
     });
   },650)};
 });
-document.getElementById("prospects").addEventListener("pointermove",function(e){
-  if(prosLp&&(Math.abs(e.clientX-prosLp.x)>10||Math.abs(e.clientY-prosLp.y)>10)){clearTimeout(prosLp.t);prosLp=null;}
+
+prosEl.addEventListener("pointermove",function(e){
+  if(dgP){
+    dgP.y=e.clientY;
+    if(!dgP.on){
+      if(Math.abs(e.clientY-dgP.y0)<6)return;
+      dgP.on=true;
+      if(prosLp){clearTimeout(prosLp.t);prosLp=null;}
+      var rc=dgP.row.getBoundingClientRect();
+      dgP.dy=dgP.y0-rc.top;
+      var ph=document.createElement("div");ph.className="ph";ph.style.height=rc.height+"px";
+      dgP.row.parentNode.insertBefore(ph,dgP.row);dgP.ph=ph;
+      dgP.row.classList.add("drag");
+      dgP.row.style.width=rc.width+"px";dgP.row.style.left=rc.left+"px";
+      try{prosEl.setPointerCapture(dgP.pid);}catch(x){}
+      requestAnimationFrame(prosTick);
+    }
+    dgP.row.style.top=(dgP.y-dgP.dy)+"px";
+    prosPlace();
+    return;
+  }
+  if(prosLp&&(Math.abs(e.clientX-prosLp.x)>10||Math.abs(e.clientY-prosLp.y)>10)){
+    clearTimeout(prosLp.t);prosLp=null;
+  }
 });
-["pointerup","pointercancel","pointerleave"].forEach(function(t){
-  document.getElementById("prospects").addEventListener(t,function(){if(prosLp){clearTimeout(prosLp.t);prosLp=null;}});
+
+prosEl.addEventListener("pointerup",function(){
+  if(dgP&&dgP.on){
+    var d=dgP;dgP=null;
+    prosEl.insertBefore(d.row,d.ph);
+    if(d.ph.parentNode)d.ph.parentNode.removeChild(d.ph);
+    d.row.classList.remove("drag");
+    d.row.style.top=d.row.style.left=d.row.style.width="";
+    prosDragJustEnded=true;
+    prosApplyDom();
+    return;
+  }
+  dgP=null;
+  if(prosLp){clearTimeout(prosLp.t);prosLp=null;}
 });
+prosEl.addEventListener("pointercancel",function(){
+  if(dgP){var d=dgP;dgP=null;if(d.on)renderProspects();}
+  if(prosLp){clearTimeout(prosLp.t);prosLp=null;}
+});
+prosEl.addEventListener("pointerleave",function(){if(prosLp){clearTimeout(prosLp.t);prosLp=null;}});
+
 prosLoad();
 
 /* ---- cloud ---- */
